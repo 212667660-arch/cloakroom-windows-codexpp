@@ -284,12 +284,14 @@ def test_windows_tool_hook_forces_exit_2_when_the_program_cannot_start(tmp_path)
     launcher = agents.codex_windows_launcher(gone, tmp_path / "bin")
     for event in ("pre", "post"):
         command = agents.codex_command_windows(launcher, event)
-        assert command == subprocess.list2cmdline([os.path.basename(launcher), "hook", event, "--agent", "codex"])
+        assert command == subprocess.list2cmdline([str(launcher), "hook", event, "--agent", "codex"])
         result = subprocess.run([str(launcher), "hook", event, "--agent", "codex"], input=b"{}", capture_output=True)
         assert result.returncode == 2, (event, result)
         assert b"Cloakroom is not installed" in result.stderr
     prompt = agents.codex_command_windows(launcher, "prompt")
     assert "exit /b 2" not in prompt
+    spaced = tmp_path / "hook bin" / "cloakroom-windows-hook.cmd"
+    assert agents.codex_command_windows(spaced, "pre").startswith("cloakroom-windows-hook.cmd ")
 
 
 # --- install / uninstall ---

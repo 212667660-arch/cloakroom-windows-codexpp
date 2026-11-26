@@ -425,7 +425,9 @@ def codex_windows_launcher(program, directory=None):
 
 def codex_command_windows(launcher, event):
     """Codex's Windows-only command. The launcher turns a missing or broken program into exit 2 for tool hooks."""
-    return subprocess.list2cmdline([os.path.basename(str(launcher)), "hook", event, "--agent", "codex"])
+    launcher = str(launcher)
+    program = os.path.basename(launcher) if any(char.isspace() for char in launcher) else launcher
+    return subprocess.list2cmdline([program, "hook", event, "--agent", "codex"])
 
 
 def _load(path):
