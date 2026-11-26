@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]  # SPDX license expression + license-files (PEP 639)
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloakroom"
+version = "1.5.0"
+description = "Masks API keys, secrets and personal data before your AI coding agent sees them, and restores them locally. Works with Claude Code, Codex CLI, Gemini CLI and Cursor's command-line agent."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [{name = "Shanjeev Rajendran"}]
+keywords = ["privacy", "pii", "secrets", "redaction", "claude-code", "cursor", "ai-agents", "dlp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+dependencies = ["cryptography>=42", "keyring>=24", "pypdf>=5",  # pypdf: PDF text for masking (pure Python)
+                "backports.zstd>=1.0; python_version < '3.14'"]  # the proxy reads zstd bodies (stdlib from 3.14)
+
+[project.optional-dependencies]
+# CPU: ONNX Runtime, no PyTorch at runtime (the ONNX file comes from scripts/export_onnx.py)
+model = ["onnxruntime>=1.20", "tokenizers>=0.20", "numpy", "huggingface_hub"]
+# Local OCR for scanned PDFs and pictures: RapidOCR's PP-OCR models (inside its wheel) on ONNX Runtime, pages
+# rendered with pdfium. No system programs. Without it, scans and pictures are held back.
+ocr = ["rapidocr>=3.10,<4", "onnxruntime>=1.20", "pypdfium2>=4.30", "pillow", "numpy"]
+# MPS/CUDA, and the one-off ONNX export
+torch = ["torch>=2.5", "transformers>=5.2", "safetensors", "huggingface_hub", "onnx>=1.16"]
+
+[project.urls]
+Homepage = "https://github.com/shanjeevrajendran/cloakroom"
+Issues = "https://github.com/shanjeevrajendran/cloakroom/issues"
+Benchmark = "https://github.com/shanjeevrajendran/cloakroom/blob/main/bench/RESULTS.md"
+
+[project.scripts]
+cloakroom = "cloakroom.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cloakroom = ["dashboard.html"]
+
+[dependency-groups]
+dev = ["pytest"]

@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloakroom Dashboard</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%201024%201024%22%3E%3Crect%20width=%221024%22%20height=%221024%22%20rx=%22200%22%20fill=%22%230d1117%22/%3E%3Cg%20transform=%22translate%28512%20512%29%20scale%2815%29%20translate%28-22%20-22%29%22%20fill=%22%2356d364%22%20stroke=%22%2356d364%22%20stroke-width=%222.6%22%20stroke-linejoin=%22round%22%20stroke-linecap=%22round%22%3E%3Cpath%20d=%22M4%206%20H40%20V16%20A6%206%200%200%200%2040%2028%20V38%20H4%20V28%20A6%206%200%200%200%204%2016%20Z%22/%3E%3Cpath%20d=%22M14%2022%20H30%22%20stroke=%22%230d1117%22%20stroke-dasharray=%223%203%22/%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 1/3, seed local-web-dashboard-app-1202·2eb548a0·2026-10-31·r0) · redesign: full · copy: verbatim
+ * nav: kept shell, one top bar · signature: the alert feed as an audit trail, the lead panel of one surface cut by hairline seams · states: loading, empty, error, full · console: graphite (dark), paper (light)
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V4 · weakest: S, a three-pane console could hold any log; the trail is the product's own record, and the amber-person, blue-instrument split is mapped to personal data and secrets */
+/* Hallmark · waive 39b · button.row is a whole alert row of two lines, the tool line over its path · each alert row opens its record in place: a disclosure row in the feed, not a toolbar control */
+/* Hallmark · answered F1 · copy: verbatim, the dashboard's own sentences keep their quotes */
+/* Hallmark · dismissed kept · "03:46" was the live updated clock when the before record rendered; the clock still runs and shows its own time */
+/* Hallmark · answered F23 · a local screen behind a one-time sign-in that no crawler reaches; no new copy */
+/* Hallmark · faces: the system sans for reading and the system mono for what was measured; the page loads nothing off this machine. Personal data takes the person's amber, secrets the instrument's blue. */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+}
+:root {
+  color-scheme: light;
+  --color-paper: oklch(98% 0.006 85); --color-paper-2: oklch(95.8% 0.008 85); --color-paper-3: oklch(92.5% 0.01 85);
+  --color-ink: oklch(19% 0.01 60); --color-ink-2: oklch(31% 0.01 60); --color-muted: oklch(45% 0.012 60);
+  --color-rule: oklch(88% 0.01 80); --color-rule-2: oklch(77% 0.012 80);
+  --color-accent: oklch(54% 0.14 70); --color-accent-hover: oklch(48% 0.13 70); --color-accent-ink: oklch(98% 0.006 85); --color-focus: oklch(54% 0.14 70);
+  --color-accent-wash: oklch(93% 0.04 80); --color-cool: oklch(52% 0.14 250); --color-cool-wash: oklch(93% 0.03 245);
+  --crit: oklch(52% 0.14 250); --pers: oklch(66% 0.14 75); --low: oklch(80% 0.01 80);
+  --crit-ink: oklch(44% 0.14 250); --crit-wash: oklch(93% 0.03 245); --pers-ink: oklch(46% 0.12 70); --pers-wash: oklch(93% 0.04 80); --low-wash: oklch(92.5% 0.01 85);
+  --ok: oklch(46% 0.12 150); --ok-wash: oklch(93% 0.035 150); --bad: oklch(50% 0.17 27); --miss: oklch(44% 0.14 250); --miss-wash: oklch(93% 0.03 245);
+  --accent: var(--color-accent);
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --font-body: var(--font-display);
+  --font-data: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-card: 10px; --radius-ctl: 6px; --chart-rx: 2px; --rule-hair: 1px; --display-weight: 500; --tracking-display: -0.01em;
+  --ctl-h: 2rem; --container: 1480px; --gutter: 32px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --color-paper: oklch(13.5% 0.007 250); --color-paper-2: oklch(17% 0.008 250); --color-paper-3: oklch(21% 0.009 250);
+  --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+  --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+  --color-accent: oklch(82% 0.15 80); --color-accent-hover: oklch(88% 0.12 82); --color-accent-ink: oklch(18% 0.04 75); --color-focus: oklch(82% 0.15 80);
+  --color-accent-wash: oklch(29% 0.05 80); --color-cool: oklch(77% 0.12 245); --color-cool-wash: oklch(29% 0.05 245);
+  --crit: oklch(77% 0.12 245); --pers: oklch(82% 0.15 80); --low: oklch(42% 0.012 250);
+  --crit-ink: oklch(77% 0.12 245); --crit-wash: oklch(29% 0.05 245); --pers-ink: oklch(82% 0.15 80); --pers-wash: oklch(29% 0.05 80); --low-wash: oklch(21% 0.009 250);
+  --ok: oklch(76% 0.15 150); --ok-wash: oklch(24.5% 0.03 150); --bad: oklch(70% 0.17 25); --miss: oklch(77% 0.12 245); --miss-wash: oklch(29% 0.05 245);
+} }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-paper: oklch(13.5% 0.007 250); --color-paper-2: oklch(17% 0.008 250); --color-paper-3: oklch(21% 0.009 250);
+  --color-ink: oklch(95% 0.005 250); --color-ink-2: oklch(83% 0.008 250); --color-muted: oklch(71% 0.01 250);
+  --color-rule: oklch(31% 0.01 250); --color-rule-2: oklch(42% 0.012 250);
+  --color-accent: oklch(82% 0.15 80); --color-accent-hover: oklch(88% 0.12 82); --color-accent-ink: oklch(18% 0.04 75); --color-focus: oklch(82% 0.15 80);
+  --color-accent-wash: oklch(29% 0.05 80); --color-cool: oklch(77% 0.12 245); --color-cool-wash: oklch(29% 0.05 245);
+  --crit: oklch(77% 0.12 245); --pers: oklch(82% 0.15 80); --low: oklch(42% 0.012 250);
+  --crit-ink: oklch(77% 0.12 245); --crit-wash: oklch(29% 0.05 245); --pers-ink: oklch(82% 0.15 80); --pers-wash: oklch(29% 0.05 80); --low-wash: oklch(21% 0.009 250);
+  --ok: oklch(76% 0.15 150); --ok-wash: oklch(24.5% 0.03 150); --bad: oklch(70% 0.17 25); --miss: oklch(77% 0.12 245); --miss-wash: oklch(29% 0.05 245);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.55; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); }
+::selection { background: color-mix(in oklab, var(--color-accent) 22%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.16em; }
+p { margin: 0; text-wrap: pretty; }
+p:not([class]) { max-width: 65ch; }
+svg { display: block; }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; }
+.num, .figure, td.num { font-variant-numeric: tabular-nums; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 60rem) { :root { --gutter: 24px; --section-gap-s: 80px; --section-gap: 96px; --section-gap-l: 120px; } }
+@media (max-width: 40rem) { :root { --gutter: 16px; --section-gap-s: 56px; --section-gap: 72px; --section-gap-l: 96px; --gap-columns: 16px; } }
+@media (prefers-reduced-motion: reduce) { *:not(.keep-motion), *:not(.keep-motion)::before, *:not(.keep-motion)::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+/* shared components: every colour, face and radius comes from the theme's tokens */
+html { scrollbar-color: var(--color-muted) var(--color-paper); }
+button { color: inherit; cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; transition: none; }
+.mono { font-family: var(--font-data); font-variant-numeric: tabular-nums; }
+.dim { color: var(--color-muted); }
+.spacer { flex: 1; }
+h2 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-md); line-height: 1.3; letter-spacing: 0; color: var(--color-ink); overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+
+/* the shell */
+.top { position: sticky; top: 0; z-index: var(--z-sticky-nav); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); padding: var(--space-sm) var(--gutter); background: var(--color-paper); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.brand { display: flex; align-items: center; gap: var(--space-xs); font-family: var(--font-display); font-weight: var(--display-weight); font-size: var(--text-lg); }
+.ver { font-family: var(--font-data); font-size: var(--text-xs); color: var(--color-muted); font-weight: 400; }
+.tabs { display: flex; flex-wrap: wrap; gap: 0; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); overflow: hidden; }
+.tabs button { min-height: var(--ctl-h); border: 0; border-right: var(--rule-hair) solid var(--color-rule); background: none; padding: 0 var(--space-sm); color: var(--color-muted); font-size: var(--text-sm); white-space: nowrap; }
+.tabs button:last-child { border-right: 0; }
+.tabs button:hover { color: var(--color-ink); background: var(--color-paper-2); }
+.tabs button:active { background: var(--color-paper-3); }
+.tabs button[aria-selected="true"] { color: var(--color-ink); box-shadow: inset 0 -2px 0 var(--color-accent); }
+.chip { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: var(--ctl-h); font-size: var(--text-sm); color: var(--color-muted); white-space: nowrap; }
+.chip b { color: var(--color-ink); font-weight: 500; }
+#statusChip { color: var(--color-ink); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.chip.warn .dot { background: var(--pers); } .chip.bad .dot { background: var(--bad); }
+.updated { font-size: var(--text-xs); color: var(--color-muted); }
+.iconbtn { display: inline-flex; align-items: center; min-height: var(--ctl-h); padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-ctl); background: none; color: var(--color-ink); font-size: var(--text-sm); text-decoration: none; transition: background-color var(--dur-micro) var(--ease-out); }
+.iconbtn:hover { background: var(--color-paper-2); }
+.iconbtn:active { background: var(--color-paper-3); }
+
+/* the screen */
+.screen { max-width: var(--container); margin: 0 auto; padding: var(--space-lg) var(--gutter) var(--space-2xl); display: grid; gap: var(--space-lg); }
+.screen > * { min-width: 0; }
+
+/* the status line the script fills */
+.banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-lg); font-size: var(--text-sm); }
+.banner .msg { flex: 1 1 320px; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-xs); align-items: baseline; }
+.banner .msg b { font-weight: 500; }
+.banner.warn .msg b { color: var(--pers); } .banner.bad .msg b { color: var(--bad); }
+.kv { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-md); font-size: var(--text-xs); color: var(--color-muted); }
+.kv b { color: var(--color-ink); font-weight: 500; }
+
+/* figures */
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fig { display: grid; gap: var(--space-2xs); align-content: start; min-width: 0; }
+.fig h2 { font-family: var(--font-body); font-weight: 400; font-size: var(--text-sm); color: var(--color-muted); }
+.big { font-family: var(--font-data); font-variant-numeric: tabular-nums; font-size: var(--text-3xl); line-height: 1; font-weight: 400; color: var(--color-ink); }
+.sub { font-size: var(--text-xs); color: var(--color-muted); }
+.sevbar { display: flex; height: 6px; overflow: hidden; background: var(--color-paper-3); margin-top: var(--space-2xs); }
+.sevbar i { display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
+.legend i { display: inline-block; width: 8px; height: 8px; margin-right: var(--space-2xs); }
+
+/* the feed */
+.feed-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.feedpanel > .feed-head h2 { font-size: var(--text-xl); }
+.count { font-family: var(--font-data); font-size: var(--text-xs); color: var(--pers-ink); }
+.filters { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+.filters button { min-height: var(--ctl-h); padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); background: none; color: var(--color-muted); font-size: var(--text-sm); }
+.filters button:hover { color: var(--color-ink); border-color: var(--color-rule-2); }
+.filters button:active { background: var(--color-paper-3); }
+.filters button[aria-pressed="true"] { color: var(--color-ink); border-color: var(--color-accent); box-shadow: inset 0 -2px 0 var(--color-accent); }
+.feed { display: grid; }
+.alert { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.alert > button.row { width: 100%; border: 0; background: none; display: grid; grid-template-columns: 3px 4.5rem minmax(0, 1fr) auto; gap: var(--space-sm); align-items: center; padding: 0 var(--space-sm) 0 0; text-align: left; min-height: 3.5rem; }
+.alert > button.row:hover { background: var(--color-paper-2); }
+.alert > button.row:active { background: var(--color-paper-3); }
+.alert > button.row[aria-expanded="true"] { background: var(--color-paper-2); }
+.alert .stripe { align-self: stretch; background: var(--low); }
+.alert[data-sev="crit"] .stripe { background: var(--crit); } .alert[data-sev="pers"] .stripe { background: var(--pers); }
+.alert .when { font-family: var(--font-data); font-size: var(--text-sm); color: var(--color-muted); }
+.alert .what { min-width: 0; padding-block: var(--space-xs); display: grid; gap: var(--space-3xs); }
+.alert .file { font-family: var(--font-data); font-size: var(--text-sm); color: var(--color-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.line1 { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; }
+.tool { font-weight: 500; font-size: var(--text-sm); }
+.act { font-size: var(--text-sm); color: var(--color-muted); }
+.kind { font-family: var(--font-data); font-size: var(--text-xs); padding: 0 var(--space-2xs); color: var(--color-muted); background: var(--low-wash); }
+.kind.crit { color: var(--crit-ink); background: var(--crit-wash); } .kind.pers { color: var(--pers-ink); background: var(--pers-wash); }
+.status { font-size: var(--text-sm); white-space: nowrap; color: var(--color-muted); }
+.status.review { color: var(--pers-ink); } .status.correct { color: var(--ok); }
+.status.false_alarm { color: var(--bad); } .status.missed { color: var(--miss); }
+.detail { padding: var(--space-md); display: grid; gap: var(--space-sm); background: var(--color-paper-2); border-top: var(--rule-hair) solid var(--color-rule); }
+.vals { display: grid; gap: var(--space-2xs); font-family: var(--font-data); font-size: var(--text-sm); }
+.vals div { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: var(--space-sm); align-items: baseline; }
+.ph { color: var(--pers-ink); background: var(--pers-wash); padding: 0 var(--space-3xs); font-weight: 500; }
+.real { color: var(--bad); font-weight: 500; word-break: break-word; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; }
+.btn { min-height: var(--ctl-h); padding: 0 var(--space-sm); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-ctl); background: var(--color-paper); font-size: var(--text-sm); font-weight: 500; transition: background-color var(--dur-micro) var(--ease-out); }
+.btn:hover { background: var(--color-paper-3); }
+.btn:active { background: var(--color-rule); }
+.btn.ok { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.btn.ok:hover { background: var(--color-accent-hover); }
+.btn.fa { color: var(--bad); border-color: var(--bad); } .btn.miss { color: var(--miss); border-color: var(--miss); }
+.btn.ghost { border-color: transparent; background: none; color: var(--color-ink-2); text-decoration: underline dotted; text-underline-offset: 0.2em; }
+.btn.ghost:hover { color: var(--color-ink); background: var(--color-paper-3); }
+.hint { font-size: var(--text-sm); color: var(--color-muted); margin: 0; max-width: 70ch; }
+.box { display: grid; gap: var(--space-xs); padding: var(--space-sm); border: var(--rule-hair) dashed var(--miss); background: var(--color-paper); }
+.box.fa { border-color: var(--bad); }
+.box input[type=text], .box select { min-height: var(--ctl-h); font: inherit; font-size: var(--text-sm); background: var(--color-paper); color: var(--color-ink); border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-ctl); padding: 0 var(--space-xs); }
+.box label { display: flex; gap: var(--space-xs); align-items: baseline; font-size: var(--text-sm); }
+
+/* bars and charts */
+.bars { display: grid; gap: var(--space-xs); }
+.bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "lab n" "track track"; gap: var(--space-2xs) var(--space-sm); align-items: center; font-size: var(--text-sm); }
+.bar .lab { grid-area: lab; } .bar .n { grid-area: n; } .bar .track { grid-area: track; }
+.bar .lab { font-family: var(--font-data); font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .track { height: 6px; background: var(--color-paper-3); overflow: hidden; }
+.bar .fill { display: block; height: 100%; background: var(--low); }
+.bar .fill.crit { background: var(--crit); } .bar .fill.pers { background: var(--pers); }
+.bar .n { font-family: var(--font-data); font-size: var(--text-xs); text-align: right; }
+.chart { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--color-muted); font-family: var(--font-data); font-size: 10px; }
+.chart .grid { stroke: var(--color-rule); }
+.chart rect { rx: var(--chart-rx); }
+#spark { overflow: visible; margin-top: var(--space-md); }
+#spark text { transform: translateY(-16px); }
+.trend-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); }
+
+/* learning and rules */
+.learn, .perf { display: grid; gap: var(--space-sm); align-content: start; }
+.mode { display: grid; gap: var(--space-xs); }
+.mode label { display: flex; gap: var(--space-sm); align-items: flex-start; padding: var(--space-sm); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-ctl); cursor: pointer; font-size: var(--text-sm); }
+.mode label:hover { border-color: var(--color-rule-2); }
+.mode label:has(input:checked) { border-color: var(--color-accent); background: var(--color-accent-wash); }
+.mode input { margin: var(--space-3xs) 0 0; accent-color: var(--color-accent); width: 1rem; height: 1rem; }
+.mode .mname { display: block; font-weight: 500; color: var(--color-ink); }
+.mode .mwho { display: block; }
+.mode small { display: block; margin-top: var(--space-2xs); color: var(--color-muted); font-size: var(--text-xs); }
+/* locked: no fill, dashed edge, its own ink and no pointer, plus the disabled attribute */
+.mode label:has(input:disabled) { cursor: not-allowed; border-style: dashed; background: none; color: var(--color-muted); }
+.mode label:has(input:disabled) .mname { color: var(--color-ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.mode label:has(input:disabled):hover { border-color: var(--color-rule); }
+.unlock { margin: 0; }
+.rules { display: grid; gap: 0; }
+.rule { display: grid; gap: var(--space-2xs); padding: var(--space-sm) 0; border-top: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); }
+.rule .r1 { display: flex; gap: var(--space-xs); align-items: center; flex-wrap: wrap; }
+.tag { display: inline-block; font-size: var(--text-xs); font-weight: 500; padding: 0 var(--space-2xs); text-transform: lowercase; }
+.tag::first-letter { text-transform: uppercase; }
+.tag.allow { color: var(--ok); background: var(--ok-wash); } .tag.always_mask { color: var(--miss); background: var(--miss-wash); }
+.tag.suggested { color: var(--pers-ink); background: var(--pers-wash); }
+.rule code { font-family: var(--font-data); font-size: var(--text-sm); word-break: break-word; }
+.rule .auto { font-size: var(--text-xs); color: var(--ok); }
+
+/* toast */
+.toast { position: fixed; left: 50%; bottom: var(--space-md); z-index: var(--z-toast); transform: translateX(-50%); background: var(--color-ink); color: var(--color-paper); padding: var(--space-xs) var(--space-md); border-radius: var(--radius-ctl); font-size: var(--text-sm); opacity: 0; transition: opacity var(--dur-short) var(--ease-out); pointer-events: none; max-width: calc(100% - 32px); }
+.toast.show { opacity: 1; }
+
+/* loading: before the first answer the version is empty and the status line has not failed */
+@keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
+body:has(#ver:empty):not(:has(#banner.bad)) .big { color: transparent; background: var(--color-paper-3); width: 4ch; animation: pulse 900ms var(--ease-in-out) infinite alternate; }
+body:has(#ver:empty):not(:has(#banner.bad)) #banner { min-height: 2.5rem; background: var(--color-paper-3); animation: pulse 900ms var(--ease-in-out) infinite alternate; }
+body:has(#ver:empty):not(:has(#banner.bad)) #feed:empty { min-height: 17.5rem; background: repeating-linear-gradient(var(--color-paper-3) 0 2.5rem, var(--color-paper) 2.5rem 3.5rem); animation: pulse 900ms var(--ease-in-out) infinite alternate; }
+body:has(#ver:empty):not(:has(#banner.bad)) .bars:empty, body:has(#ver:empty):not(:has(#banner.bad)) #rules:empty { min-height: 5rem; background: repeating-linear-gradient(var(--color-paper-3) 0 0.75rem, transparent 0.75rem 1.5rem); animation: pulse 900ms var(--ease-in-out) infinite alternate; }
+
+@media (max-width: 40rem) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .alert > button.row { grid-template-columns: 3px minmax(0, 1fr) auto; }
+  .alert .when { display: none; }
+  .vals div { grid-template-columns: minmax(0, 1fr); }
+}
+
+.top { background: var(--color-paper); }
+.updated, .ver { color: var(--color-cool); }
+
+/* one surface: panels sit on a rule-coloured sheet, so the 1px gaps read as seams */
+.screen { grid-template-columns: 15rem minmax(0, 1fr) 22rem; grid-template-areas: "banner banner banner" "figures feed side" "figures trend side" "bd bd bd"; gap: var(--rule-hair); padding: 0; margin: var(--space-lg) auto var(--space-2xl); width: calc(100% - 2 * var(--gutter)); background: var(--color-rule); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-card); overflow: hidden; }
+.screen > * { background: var(--color-paper-2); padding: var(--space-md) var(--space-lg); }
+.banner { grid-area: banner; }
+
+/* readings: each figure at size in the measured face, its label under it */
+.figures { grid-area: figures; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0; padding-block: 0; }
+.fig { padding-block: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.fig:first-child { border-top: 0; }
+.big { font-size: var(--text-3xl); }
+.fig-kept .big { color: var(--color-ink); }
+.fig-fa .big { color: var(--pers-ink); }
+
+/* the trail: the lead panel, rows on a spine */
+.feedpanel { grid-area: feed; display: grid; gap: var(--space-sm); align-content: start; background: var(--color-paper); color: var(--color-ink); }
+.feedpanel > .feed-head h2 { font-size: var(--text-xl); letter-spacing: var(--tracking-display); }
+.feed { border-left: var(--rule-hair) solid var(--color-rule-2); }
+.alert { border-bottom-color: var(--color-rule); }
+.alert > button.row:hover, .alert > button.row[aria-expanded="true"] { background: var(--color-paper-2); }
+.detail { background: var(--color-paper-3); }
+.alert .when { color: var(--color-cool); }
+
+.side { grid-area: side; display: grid; gap: var(--space-lg); align-content: start; }
+.side > * + * { padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.mode label { background: var(--color-paper); }
+.rule code { color: var(--color-ink); }
+
+.trend { grid-area: trend; display: grid; gap: var(--space-sm); background: var(--color-paper); }
+.breakdown { grid-area: bd; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xl); }
+.bd { display: grid; gap: var(--space-sm); align-content: start; }
+
+.btn, .iconbtn, .tabs button, .filters button { font-weight: 500; }
+.tabs { background: var(--color-paper-2); }
+
+@media (max-width: 75rem) {
+  .screen { grid-template-columns: minmax(0, 1fr) 20rem; grid-template-areas: "banner banner" "figures figures" "feed side" "trend side" "bd bd"; }
+  .figures { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: var(--space-md); }
+  .fig { padding-block: 0; border-top: 0; }
+  .breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 60rem) {
+  .screen { grid-template-columns: minmax(0, 1fr); grid-template-areas: "banner" "figures" "feed" "side" "trend" "bd"; }
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); }
+}
+@media (max-width: 40rem) {
+  .breakdown { grid-template-columns: minmax(0, 1fr); }
+}
+</style></head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true"><rect width="1024" height="1024" rx="200" fill="#0d1117"/><g transform="translate(512 512) scale(15) translate(-22 -22)" fill="#56d364" stroke="#56d364" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6 H40 V16 A6 6 0 0 0 40 28 V38 H4 V28 A6 6 0 0 0 4 16 Z"/><path d="M14 22 H30" stroke="#0d1117" stroke-dasharray="3 3"/></g></svg>
+    Cloakroom <span class="ver" id="ver"></span>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Time range">
+    <button role="tab" aria-selected="true" data-range="session" type="button">Latest active session</button>
+    <button role="tab" aria-selected="false" data-range="today" type="button">Today</button>
+    <button role="tab" aria-selected="false" data-range="all" type="button">All</button>
+  </div>
+  <span class="chip">mode <b id="mode">-</b></span>
+  <span class="spacer"></span>
+  <span class="chip" id="statusChip"><span class="dot"></span><span id="statusText">connecting</span></span>
+  <span class="updated mono">updated <span id="updated">-</span></span>
+  <a class="iconbtn" href="/api/report?format=csv" download="cloakroom-report.csv" title="Counts per day and session, no values">Export</a>
+  <button class="iconbtn" id="themeBtn" type="button" aria-label="Switch light or dark">Theme</button>
+</header>
+
+<main class="screen">
+  <section class="banner" id="banner" aria-live="polite"></section>
+
+  <section class="figures" aria-label="Summary">
+    <div class="fig fig-kept"><div class="big" id="t-kept">0</div><h2>Kept from the model</h2><div class="sevbar" id="t-sevbar"></div><div class="legend" id="t-legend"></div></div>
+    <div class="fig"><div class="big" id="t-checked">0</div><h2>Tool calls checked</h2><div class="sub" id="t-checked-sub"></div></div>
+    <div class="fig"><div class="big" id="t-blocked">0</div><h2>Prompts blocked</h2><div class="sub">Put data in a file and point Claude at it: it's masked on the way in.</div></div>
+    <div class="fig fig-fa"><div class="big" id="t-fa">-</div><h2>False alarms, your labels</h2><div class="sub" id="t-fa-sub">no labels yet</div></div>
+  </section>
+
+  <section class="feedpanel" aria-labelledby="feedTitle">
+    <div class="feed-head">
+      <h2 id="feedTitle">Recent alerts</h2><span class="count" id="reviewCount">0 to review</span><span class="spacer"></span>
+      <div class="filters" role="group" aria-label="Filter alerts">
+        <button type="button" aria-pressed="true" data-f="all">All</button>
+        <button type="button" aria-pressed="false" data-f="review">To review</button>
+        <button type="button" aria-pressed="false" data-f="crit">Secrets</button>
+        <button type="button" aria-pressed="false" data-f="pers">Personal</button>
+      </div>
+    </div>
+    <div class="feed" id="feed"></div>
+    <p class="hint">Open an alert to see what was masked. Real values stay on this machine and show only when you click Reveal.</p>
+  </section>
+
+  <aside class="side">
+    <section class="learn" aria-labelledby="learnTitle">
+      <h2 id="learnTitle">Learning from your labels</h2>
+      <div class="mode" role="radiogroup" aria-label="Learning mode">
+        <label><input type="radio" name="lm" value="suggest" checked><span><span class="mname">Suggest</span><span class="dim mwho">you drive</span><small>Each false alarm or miss becomes a proposed rule. Nothing changes until you Approve.</small></span></label>
+        <label><input type="radio" name="lm" value="quiet" id="lm-quiet" disabled><span><span class="mname">Learn quietly</span><span class="dim mwho">it drives, using your past choices</span><small>Rules apply on their own after a replay test on your labels and a safety set. Secret-type values always wait for you.</small></span></label>
+      </div>
+      <p class="hint" id="unlockText"></p>
+      <div class="sevbar unlock"><i id="unlockBar" style="width:0;background:var(--color-accent)"></i></div>
+      <div class="rules" id="rules"></div>
+      <p class="hint">A false alarm suggests a "never mask" rule; a miss suggests an "always mask" rule. Nothing changes until you Approve, and Undo puts it back. Rules and labels are saved on this machine, encrypted; the detection model itself never changes.</p>
+    </section>
+    <section class="perf" aria-labelledby="perfTitle">
+      <h2 id="perfTitle">Check time</h2>
+      <div class="kv mono"><span>median <b id="p50">-</b></span><span>slowest 5% <b id="p95">-</b></span></div>
+      <svg class="chart" id="spark" viewBox="0 0 300 54" role="img" aria-label="Recent check times"></svg>
+    </section>
+  </aside>
+
+  <section class="trend" aria-labelledby="timeTitle">
+    <div class="trend-head"><h2 id="timeTitle">Values kept from the model, over time</h2><span class="spacer"></span><span class="legend"><span><i style="background:var(--crit)"></i>secrets</span><span><i style="background:var(--pers)"></i>personal</span><span><i style="background:var(--low)"></i>other</span></span></div>
+    <svg class="chart" id="chart" viewBox="0 0 640 170" role="img" aria-label="Values kept from the model per period"></svg>
+  </section>
+
+  <div class="breakdown">
+    <section class="bd" aria-labelledby="kindTitle"><h2 id="kindTitle">What Cloakroom caught</h2><div class="bars" id="kinds"></div></section>
+    <section class="bd" aria-labelledby="hotTitle"><h2 id="hotTitle">Hot spots</h2><div class="bars" id="hot"></div></section>
+    <section class="bd" aria-labelledby="destTitle"><h2 id="destTitle">Where data went</h2><div class="bars" id="dests"></div></section>
+    <section class="bd" aria-labelledby="toolTitle"><h2 id="toolTitle">By tool</h2><div class="bars" id="tools"></div></section>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function () {
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const CRIT = ["SECRET", "CARD", "SSN", "IBAN", "BANK", "ACCOUNT", "PASSWORD"], PERS = ["PERSON", "EMAIL", "PHONE", "ADDRESS", "DATE"];
+  const sev = k => CRIT.includes(k) ? "crit" : PERS.includes(k) ? "pers" : "low";
+  const UNLOCK = 10;
+  const STATUS = { review: "To review", correct: "Correct", false_alarm: "False alarm", missed: "Missed something" };
+  const ACTION = { masked: "masked", withheld: "withheld", deny: "denied", block: "blocked", ask: "asked", restored: "restored", pass: "checked", held: "held", "allowed once": "allowed once", "fail-closed": "stopped (couldn't check)", "dry-run": "dry run", pruned: "old month deleted", "pause on": "checks paused", "pause off": "checks resumed", "allow armed": "allow armed", "sent anyway": "sent anyway", "session-start": "session start" };
+
+  let data = null, lastRaw = "", range = "session", filter = "all", openId = null, panel = null;
+  const revealed = {};  // event id -> values, only after Reveal; kept in memory, gone on reload
+
+  function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 2600); }
+
+  async function api(path, body) {
+    const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json", "X-Cloakroom": "1" }, body: JSON.stringify(body) } : {});
+    if (r.status === 403) throw new Error("signed out: run `cloakroom dashboard` again");
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  }
+
+  function inRange(evs) {
+    if (range === "all") return evs;
+    if (range === "today") { const loc = new Date(); const day = `${loc.getFullYear()}-${String(loc.getMonth() + 1).padStart(2, "0")}-${String(loc.getDate()).padStart(2, "0")}`; return evs.filter(e => e.ts.startsWith(day)); }
+    // newest session with at least one tool call checked (a just-opened session has only start / prompt events)
+    const s = (evs.find(e => e.session && e.session !== "default" && (e.event === "pre" || e.event === "post")) || evs[0] || {}).session;
+    return evs.filter(e => e.session === s);
+  }
+  const total = k => Object.values(k || {}).reduce((a, b) => a + b, 0);
+  const isAlert = e => total(e.kinds) > 0;
+
+  function renderBanner() {
+    const b = $("#banner"), chip = $("#statusChip"), st = $("#statusText");
+    const kv = `<div class="kv"><span>service <b>up</b> · port <b>${data.port}</b></span><span>model <b>${data.model ? "loaded" : data.mode === "rules" ? "off (rules mode)" : "not loaded yet"}</b></span><span>vault <b>${data.vault_sessions} sessions, encrypted</b></span><span>allowlist <b>${data.allow}</b></span></div>`;
+    if (data.installing) {
+      b.className = "banner warn"; chip.className = "chip warn"; st.textContent = "Rules only · installing";
+      b.innerHTML = `<div class="msg"><b>Rules-only protection while the model ${data.installing === "model-failed" ? "download failed" : "downloads"}.</b><span class="dim">Keys, cards and IDs are covered; names and addresses may be missed. Details: ~/.cloakroom/bootstrap.log</span></div>` + kv;
+    } else if (data.mode === "rules") {
+      b.className = "banner warn"; chip.className = "chip warn"; st.textContent = "Rules only · port " + data.port;
+      b.innerHTML = `<div class="msg"><b>Rules mode: names and addresses may be missed.</b><span class="dim">Set "mode": "full" in ~/.cloakroom/config.json for the model.</span></div>` + kv;
+    } else {
+      b.className = "banner"; chip.className = "chip"; st.textContent = "Protected · port " + data.port;
+      b.innerHTML = `<div class="msg"><b>Protecting your Claude Code sessions.</b><span class="dim">Every tool call is checked before Claude sees it.</span></div>` + kv;
+    }
+  }
+
+  function renderTiles(evs) {
+    const sevs = { crit: 0, pers: 0, low: 0 };
+    evs.forEach(e => Object.entries(e.kinds || {}).forEach(([k, n]) => sevs[sev(k)] += n));
+    const kept = sevs.crit + sevs.pers + sevs.low;
+    $("#t-kept").textContent = kept.toLocaleString();
+    const cols = { crit: "var(--crit)", pers: "var(--pers)", low: "var(--low)" }, names = { crit: "secrets", pers: "personal", low: "other" };
+    $("#t-sevbar").innerHTML = kept ? Object.keys(sevs).map(k => `<i style="width:${(sevs[k] / kept * 100).toFixed(1)}%;background:${cols[k]}"></i>`).join("") : "";
+    $("#t-legend").innerHTML = Object.keys(sevs).map(k => `<span><i style="background:${cols[k]}"></i>${sevs[k]} ${names[k]}</span>`).join("");
+    const tools = evs.filter(e => e.event === "pre" || e.event === "post"), n = a => tools.filter(e => e.action === a).length;
+    $("#t-checked").textContent = tools.length.toLocaleString();
+    const sk = evs.filter(e => e.event === "skipped"), why = {};
+    sk.forEach(e => why[e.check] = (why[e.check] || 0) + 1);
+    $("#t-checked-sub").textContent = `${n("masked")} masked · ${n("withheld")} withheld · ${n("deny")} denied` + (sk.length ? ` · ${sk.length} not fully checked` : "");
+    $("#t-checked-sub").title = Object.entries(why).map(([c, k]) => `${k} × ${c}`).join("\n");
+    $("#t-blocked").textContent = evs.filter(e => e.event === "prompt" && e.action === "block").length;
+    const lab = evs.filter(e => e.label), fa = lab.filter(e => e.label === "false_alarm").length;
+    $("#t-fa").textContent = lab.length ? Math.round(fa / lab.length * 100) + "%" : "-";
+    $("#t-fa-sub").textContent = lab.length ? `${fa} of ${lab.length} labelled alerts` : "no labels yet";
+  }
+
+  function detailHTML(e) {
+    const vals = revealed[e.id];
+    const rows = (e.placeholders || []).map(p => { const v = vals && vals.find(x => x.placeholder === p); const k = p.split("_")[1];
+      return `<div><span><span class="ph">${esc(p)}</span> <span class="kind ${sev(k)}">${esc(k)}</span></span><span>${v ? `<span class="real">${esc(v.value || "(not in the vault any more)")}</span>` : '<span class="dim">hidden</span>'}</span></div>`; }).join("");
+    let extra = "";
+    if (panel === "fa") extra = `<div class="box fa"><b>Which value was safe to show?</b>
+      ${(e.placeholders || []).map(p => { const k = p.split("_")[1], v = vals && vals.find(x => x.placeholder === p);
+        return `<label><input type="checkbox" value="${esc(p)}" ${sev(k) === "crit" ? "" : "checked"}> <span class="mono">${esc(v ? v.value : p)}</span> <span class="dim">${esc(k)}</span></label>`; }).join("")}
+      <span class="hint">Keys, card and ID numbers are never unmasked automatically; ticking one only records your label.</span>
+      <div class="actions"><button class="btn fa" type="button" data-act="fa-save">Mark false alarm</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button></div></div>`;
+    if (panel === "miss") extra = `<div class="box"><b>What should it have caught?</b>
+      <span class="hint">Type or paste the exact text, as it appears in the file. It's saved encrypted on this machine.</span>
+      <div class="actions"><input type="text" id="missText" maxlength="200" aria-label="Missed text" style="flex:1 1 220px">
+        <label for="missKind">as</label><select id="missKind"><option>PERSON</option><option>EMAIL</option><option>PHONE</option><option>ADDRESS</option><option>ACCOUNT</option><option>SECRET</option><option>OTHER</option></select>
+        <button class="btn miss" type="button" data-act="miss-save">Add as missed</button><button class="btn ghost" type="button" data-act="cancel">Cancel</button></div></div>`;
+    return `<div class="detail" id="detail-${e.id}">
+      <div class="kv mono"><span>${esc(e.ts.replace("T", " "))}</span><span>${esc(e.event)} hook</span><span>check ${e.ms} ms</span><span>session ${esc(e.session.slice(0, 8))}</span><span>${total(e.kinds)} found · ${(e.placeholders || []).length} distinct value${(e.placeholders || []).length === 1 ? "" : "s"}${total(e.kinds) > (e.placeholders || []).length ? " (a repeated value keeps one placeholder)" : ""}</span></div>
+      <div class="vals">${rows || '<span class="dim">No placeholders recorded for this event.</span>'}</div>
+      <div class="actions">
+        <button class="btn ghost" type="button" data-act="reveal">${vals ? "Hide values" : "Reveal values"}</button><span class="spacer"></span>
+        <button class="btn ok" type="button" data-act="correct">Correct</button>
+        <button class="btn fa" type="button" data-act="fa">False alarm…</button>
+        <button class="btn miss" type="button" data-act="miss">Missed something…</button>
+        ${e.label ? '<button class="btn ghost" type="button" data-act="clear">Clear label</button>' : ""}
+      </div>${extra}</div>`;
+  }
+
+  function renderFeed(evs) {
+    const alerts = evs.filter(isAlert).map(e => { const ks = Object.keys(e.kinds); return Object.assign(e, { sev: ks.some(k => sev(k) === "crit") ? "crit" : ks.some(k => sev(k) === "pers") ? "pers" : "low" }); });
+    $("#reviewCount").textContent = `${alerts.filter(e => !e.label).length} to review`;
+    const list = alerts.filter(e => filter === "all" || (filter === "review" ? !e.label : e.sev === filter)).slice(0, 200);
+    $("#feed").innerHTML = list.map(e => {
+      const st = e.label || "review", open = e.id === openId;
+      const kinds = Object.entries(e.kinds).map(([k, n]) => `<span class="kind ${sev(k)}">${esc(k)}${n > 1 ? " ×" + n : ""}</span>`).join("");
+      return `<div class="alert" data-sev="${e.sev}">
+        <button class="row" type="button" data-act="open" data-id="${esc(e.id)}" aria-expanded="${open}">
+          <span class="stripe"></span><span class="when">${esc(e.ts.slice(11, 16))}</span>
+          <span class="what"><span class="line1"><span class="tool">${esc(e.tool || (e.event === "prompt" ? "Prompt" : e.event))}</span><span class="act">${esc(ACTION[e.action] || e.action)}</span>${kinds}</span><span class="file">${esc(e.target || (e.event === "prompt" ? "your prompt" : ""))}</span></span>
+          <span class="status ${st}">${STATUS[st]}</span></button>${open ? detailHTML(e) : ""}</div>`;
+    }).join("") || '<p class="hint">No alerts in this view yet. They show up here when Cloakroom masks, withholds or blocks something.</p>';
+  }
+
+  function renderBars(el, rows) {
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    el.innerHTML = rows.map(([lab, n, s]) => `<div class="bar"><span class="lab" title="${esc(lab)}">${esc(lab)}</span><span class="track"><span class="fill ${s}" style="width:${(n / max * 100).toFixed(1)}%"></span></span><span class="n">${n}</span></div>`).join("") || '<p class="hint">Nothing yet.</p>';
+  }
+
+  function renderStats(evs) {
+    const kinds = {}, hot = {}, tools = {}, dests = {};
+    evs.forEach(e => {
+      (e.dest || []).forEach(h => dests[h] = (dests[h] || 0) + 1);
+      Object.entries(e.kinds || {}).forEach(([k, n]) => kinds[k] = (kinds[k] || 0) + n);
+      if (isAlert(e)) {
+        const t = e.target ? (e.target.includes("/") ? e.target.replace(/[^/]*$/, "") || "/" : e.target) : (e.event === "prompt" ? "(prompts)" : "(other)");
+        hot[t] = hot[t] || [0, "low"]; hot[t][0] += total(e.kinds); if (e.sev === "crit" || (e.sev === "pers" && hot[t][1] === "low")) hot[t][1] = e.sev;
+        const tl = e.tool || e.event; tools[tl] = (tools[tl] || 0) + total(e.kinds);
+      }
+    });
+    renderBars($("#kinds"), Object.entries(kinds).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => [k, n, sev(k)]));
+    renderBars($("#hot"), Object.entries(hot).sort((a, b) => b[1][0] - a[1][0]).slice(0, 6).map(([k, v]) => [k, v[0], v[1]]));
+    renderBars($("#dests"), Object.entries(dests).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => [k, n, "low"]));
+    renderBars($("#tools"), Object.entries(tools).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => [k, n, "low"]));
+    const ms = evs.filter(e => e.event !== "start" && e.event !== "log" && e.event !== "skipped").map(e => e.ms).sort((a, b) => a - b), q = p => ms.length ? ms[Math.min(ms.length - 1, Math.floor(p * ms.length))] : null;
+    $("#p50").textContent = ms.length ? Math.round(q(.5)) + " ms" : "-"; $("#p95").textContent = ms.length ? Math.round(q(.95)) + " ms" : "-";
+    const pts = evs.filter(e => e.event !== "start" && e.event !== "log" && e.event !== "skipped").slice(0, 40).reverse().map(e => e.ms), W = 300, H = 54, max = Math.max(10, ...pts);
+    if (pts.length > 1) {
+      const xy = pts.map((v, i) => [4 + i * (W - 8) / (pts.length - 1), H - 6 - v / max * (H - 12)]);
+      const line = xy.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" "), last = xy[xy.length - 1];
+      $("#spark").innerHTML = `<line class="grid" x1="4" x2="${W - 4}" y1="${H - 6}" y2="${H - 6}"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2"/><circle cx="${last[0]}" cy="${last[1]}" r="3.5" fill="var(--accent)"/><text x="${W - 6}" y="10" text-anchor="end">max ${Math.round(max)} ms</text>`;
+    } else $("#spark").innerHTML = "";
+    const done = data.decisions;
+    $("#unlockBar").style.width = Math.min(100, done / UNLOCK * 100) + "%";
+    const unlocked = done >= (data.unlock || UNLOCK), quiet = $("#lm-quiet");
+    quiet.disabled = !unlocked;
+    document.querySelectorAll('input[name="lm"]').forEach(x => x.checked = x.value === data.learning);
+    $("#unlockText").textContent = unlocked ? `${done} decisions to learn from. Learn quietly is available.` : `${done} of your decisions so far. Learn quietly unlocks after ${data.unlock || UNLOCK}.`;
+  }
+
+  function renderChart(evs) {
+    const byDay = range === "all", key = e => byDay ? e.ts.slice(5, 10) : e.ts.slice(11, 13) + ":00", buckets = new Map();
+    evs.slice().reverse().forEach(e => { if (!isAlert(e)) return; const k = key(e); const b = buckets.get(k) || [0, 0, 0]; Object.entries(e.kinds).forEach(([kd, n]) => b[{ crit: 0, pers: 1, low: 2 }[sev(kd)]] += n); buckets.set(k, b); });
+    const labs = [...buckets.keys()].slice(-12), bars = labs.map(l => buckets.get(l)), svg = $("#chart");
+    if (!bars.length) { svg.innerHTML = '<text x="320" y="85" text-anchor="middle">nothing kept from the model in this view yet</text>'; return; }
+    const W = 640, H = 170, L = 34, B = 22, T = 8, max = Math.max(...bars.map(b => b[0] + b[1] + b[2]));
+    const top = Math.max(4, Math.ceil(max / 4) * 4), y = v => H - B - (v / top) * (H - B - T), bw = (W - L - 8) / Math.max(bars.length, 6);
+    let s = "";
+    for (let i = 0; i <= 4; i++) { const v = top * i / 4, yy = y(v); s += `<line class="grid" x1="${L}" x2="${W - 4}" y1="${yy}" y2="${yy}"/><text x="${L - 6}" y="${yy + 3}" text-anchor="end">${Math.round(v)}</text>`; }
+    const cols = ["var(--crit)", "var(--pers)", "var(--low)"];
+    bars.forEach((b, i) => {
+      let base = 0; const x = L + i * bw + bw * .18, w = bw * .64;
+      [2, 1, 0].forEach(k => { const h = (b[k] / top) * (H - B - T); if (h > 0) s += `<rect x="${x.toFixed(1)}" y="${(y(base) - h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${cols[k]}" rx="2"/>`; base += b[k]; });
+      s += `<text x="${(x + w / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(labs[i])}</text>`;
+    });
+    svg.innerHTML = s;
+  }
+
+  function renderRules() {
+    const rs = (data.rules || []).slice().sort((a, b) => (a.state === "suggested" ? 0 : 1) - (b.state === "suggested" ? 0 : 1));
+    $("#rules").innerHTML = rs.map(r => {
+      const sug = r.state === "suggested", name = r.type === "allow" ? "NEVER MASK" : "ALWAYS MASK";
+      return `<div class="rule"><div class="r1"><span class="tag ${sug ? "suggested" : r.type}">${sug ? "SUGGESTED · " + name : name}</span><code>${esc(r.text)}</code>${r.kind ? `<span class="kind ${sev(r.kind)}">${esc(r.kind)}</span>` : ""}<span class="spacer"></span>
+        ${sug ? `<button class="btn ok" type="button" data-rule="${esc(r.id)}" data-do="approve">Approve</button><button class="btn ghost" type="button" data-rule="${esc(r.id)}" data-do="dismiss">Dismiss</button>`
+              : `<button class="btn ghost" type="button" data-rule="${esc(r.id)}" data-do="undo">Undo</button>`}</div>
+        <span class="dim" style="font-size:12px">${esc(r.why)}${r.needs_yes ? " · a secret-type value: it will always wait for your Approve" : ""}</span>
+        ${r.replay ? `<span class="dim mono" style="font-size:11px">${esc(r.replay)}</span>` : ""}
+        ${r.auto ? '<span class="auto">applied on its own · passed the replay test</span>' : ""}</div>`;
+    }).join("") || '<p class="hint">No rules yet. Label an alert as a false alarm or a miss and a suggestion shows up here.</p>';
+  }
+
+  function render() {
+    if (!data) return;
+    $("#ver").textContent = "v" + data.version; $("#mode").textContent = data.mode;
+    const evs = inRange(data.events);
+    renderBanner(); renderTiles(evs); renderFeed(evs); renderStats(evs); renderChart(evs); renderRules();
+  }
+
+  async function refresh() {
+    if (panel) return;  // don't wipe a half-filled label form
+    try {
+      const next = await api("/api/summary"), raw = JSON.stringify(next);
+      if (raw !== lastRaw) { lastRaw = raw; data = next; render(); }  // re-render only on change: keeps focus and scroll
+      $("#updated").textContent = new Date().toTimeString().slice(0, 8);
+    } catch (err) {
+      lastRaw = "";
+      $("#statusChip").className = "chip bad"; $("#statusText").textContent = err.message.startsWith("signed out") ? "Signed out" : "Service not answering";
+      $("#banner").className = "banner bad"; $("#banner").innerHTML = `<div class="msg"><b>${esc(err.message.startsWith("signed out") ? "Signed out." : "The Cloakroom service isn't answering.")}</b><span class="dim">Run <span class="mono">cloakroom dashboard</span> again${err.message.startsWith("signed out") ? "" : " (it starts the service)"}.</span></div>`;
+    }
+  }
+
+  async function setLabel(body, msg) {
+    try {
+      const r = await api("/api/label", body); panel = null;
+      toast(msg + (r.applied ? ` ${r.applied} rule${r.applied > 1 ? "s" : ""} applied on its own (Undo in Learning).` : "") + (r.suggested ? ` ${r.suggested} rule${r.suggested > 1 ? "s" : ""} suggested in Learning.` : "") + (r.paused ? ` ${r.paused} learned rule${r.paused > 1 ? "s" : ""} paused: it conflicts with this label.` : ""));
+      await refresh();
+    }
+    catch (err) { toast("Couldn't save: " + err.message); }
+  }
+
+  document.addEventListener("click", async ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.range) { range = b.dataset.range; document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b)); return render(); }
+    if (b.dataset.f) { filter = b.dataset.f; document.querySelectorAll("[data-f]").forEach(x => x.setAttribute("aria-pressed", x === b)); return render(); }
+    if (b.id === "themeBtn") { const r = document.documentElement, cur = r.getAttribute("data-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); return r.setAttribute("data-theme", cur === "dark" ? "light" : "dark"); }
+    if (b.dataset.rule) {
+      const done = { approve: "Rule approved. It applies from the next check.", dismiss: "Suggestion dismissed.", undo: "Rule undone. Cloakroom is back to how it was." };
+      try { await api("/api/rule", { id: b.dataset.rule, action: b.dataset.do }); toast(done[b.dataset.do]); await refresh(); }
+      catch (err) { toast("Couldn't save: " + err.message); }
+      return;
+    }
+    const act = b.dataset.act; if (!act) return;
+    if (act === "open") { openId = openId === b.dataset.id ? null : b.dataset.id; panel = null; return render(); }
+    const id = openId;
+    if (act === "reveal") {
+      if (revealed[id]) delete revealed[id];
+      else try { revealed[id] = (await api("/api/values?id=" + encodeURIComponent(id))).values; } catch (err) { return toast(err.message); }
+      return render();
+    }
+    if (act === "fa" || act === "miss") { panel = act; return render(); }
+    if (act === "cancel") { panel = null; return render(); }
+    if (act === "correct") return setLabel({ id, label: "correct" }, "Marked correct. One more decision Cloakroom can learn from.");
+    if (act === "clear") return setLabel({ id, label: "none" }, "Label cleared.");
+    if (act === "fa-save") {
+      const chosen = [...document.querySelectorAll(`#detail-${CSS.escape(id)} input[type=checkbox]:checked`)].map(x => x.value);
+      if (!chosen.length) return toast("Tick at least one value.");
+      return setLabel({ id, label: "false_alarm", placeholders: chosen }, "Marked as a false alarm.");
+    }
+    if (act === "miss-save") {
+      const value = $("#missText").value.trim(); if (!value) return toast("Type what it missed.");
+      return setLabel({ id, label: "missed", missed: [{ kind: $("#missKind").value, value }] }, "Saved as missed.");
+    }
+  });
+
+  document.addEventListener("change", async ev => {
+    if (ev.target.name !== "lm") return;
+    try { await api("/api/learning", { mode: ev.target.value }); toast(ev.target.value === "quiet" ? "Learning quietly. Each rule passes a replay test on your past decisions before it applies." : "Back to Suggest. You approve every rule."); }
+    catch (err) { toast("Couldn't switch: " + err.message); }
+    lastRaw = ""; await refresh();
+  });
+
+  refresh(); setInterval(refresh, 5000);
+})();
+</script>
+</body></html>

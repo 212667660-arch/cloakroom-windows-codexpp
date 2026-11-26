@@ -1,0 +1,342 @@
+# Cloakroom
+
+> Free and open source. Cloakroom masks API keys, secrets and personal data on your own machine before your AI coding agent sees them. Works with Claude Code, Codex CLI, Gemini CLI and Cursor (editor and command-line agent).
+
+## Pages
+
+- [Home](https://cloakroom.sh/)
+- [Install](https://cloakroom.sh/install.html)
+- [Commands](https://cloakroom.sh/commands.html)
+- [How it works](https://cloakroom.sh/how-it-works.html)
+- [Security](https://cloakroom.sh/security.html)
+- [Settings](https://cloakroom.sh/settings.html)
+- [Releases](https://cloakroom.sh/releases.html)
+- [Writing](https://cloakroom.sh/writing.html)
+- [Source code](https://github.com/shanjeevrajendran/cloakroom)
+
+<!-- https://cloakroom.sh/install.html -->
+## Install Cloakroom
+Works with Claude Code, Codex CLI, Gemini CLI and Cursor (editor and command-line agent).
+
+#### Claude Code
+
+Mac, Windows and Linux. You need Claude Code, installed and signed in.
+- Add Cloakroom. Inside Claude Code, type these two lines, one at a time. If it asks where to install, pick the option for all your projects (user scope).
+
+```
+/plugin marketplace add shanjeevrajendran/cloakroom
+/plugin install cloakroom@cloakroom
+```
+
+- Restart Claude Code. Type /exit, then claude again. Cloakroom now installs itself.
+- Check it. Open a new terminal window and run:
+
+```
+cloakroom doctor       # see the example below
+cloakroom dashboard    # opens your alerts in the browser
+```
+
+Example result:
+
+```
+ok   python: 3.14.7 on Darwin arm64
+ok   version: cloakroom 1.5.0
+ok   mode: full
+ok   vault key: OS secure store
+...   model: loading (the first run downloads it once, about 1 GB; that can take a minute or two)
+ok   model: torch, loaded in 1.3 s, one check 17 ms (first check 704 ms, a one-time warm-up)
+ok   service: up on port 37787, model loaded
+warn  codex: not protected; to protect it: cloakroom install codex
+warn  gemini: not protected; to protect it: cloakroom install gemini
+warn  cursor: not protected; to protect it: cloakroom install cursor
+ok   program: ~/.local/bin/cloakroom
+```
+
+Every line should say ok, except warn lines for agents you have not set up; each line says what to fix. The vault key line: the vault is Cloakroom’s encrypted file of the real values it hid, and “OS secure store” means its key sits in your system’s password store (Keychain on a Mac).
+
+#### Codex CLI
+
+Mac and Linux (tested with Codex 0.164).
+- Install the program by hand.
+
+```
+uv tool install "cloakroom[model,torch,ocr]"
+```
+
+The part in brackets adds the AI model that finds names and addresses on your machine, and reading text in screenshots and scans.
+- Run cloakroom install codex. It adds four hooks (small checks Codex runs before and after each action) to ~/.codex/hooks.json and leaves your own hooks alone.
+
+```
+cloakroom install codex
+```
+
+- Start Codex (codex), type /hooks, open each of the four Cloakroom hooks and trust it. Until you do, Codex skips them. cloakroom doctor shows whether they’re installed.
+
+#### Gemini CLI
+
+Mac and Linux (built against Gemini CLI 0.65).
+- Install the program by hand.
+
+```
+uv tool install "cloakroom[model,torch,ocr]"
+```
+
+The part in brackets adds the AI model that finds names and addresses on your machine, and reading text in screenshots and scans.
+- Run cloakroom install gemini. It writes one thing: a Gemini extension named cloakroom in ~/.gemini/extensions/cloakroom/. Your settings.json and your own hooks and extensions aren’t touched.
+
+```
+cloakroom install gemini
+```
+
+- Gemini runs the hooks (small checks before and after each action) from its next start, in every folder; gemini extensions list shows it, cloakroom doctor too.
+
+#### Cursor
+
+Cursor’s editor and its command-line agent (agent). Tab completion isn’t covered. Mac and Linux.
+- Install the program by hand.
+
+```
+uv tool install "cloakroom[model,torch,ocr]"
+```
+
+The part in brackets adds the AI model that finds names and addresses on your machine, and reading text in screenshots and scans.
+- Run cloakroom install cursor. It adds nine hooks (small checks the agent runs before and after each action) to ~/.cursor/hooks.json and leaves your own hooks alone.
+
+```
+cloakroom install cursor
+```
+
+- Cursor’s editor and its command-line agent (agent) run them from their next start. Tab completion has no hook, so it isn’t covered, and the command-line agent doesn’t check the prompts you type; the editor does. cloakroom doctor shows whether they’re installed.
+
+### In an editor
+Claude Code in VS Code or JetBrains: Cloakroom works as in the terminal. The VS Code extension runs Claude Code with your plugins, and the JetBrains plugin runs claude in the editor’s built-in terminal.
+Codex in VS Code (OpenAI’s Codex extension): the extension’s own Codex reads the same ~/.codex/hooks.json, so it loads Cloakroom’s hooks. Trust them first in the codex command-line tool (type /hooks, as in the Codex steps above); the same Codex limits apply.
+Gemini Code Assist in VS Code: Cloakroom does not protect you there. Its agent mode doesn’t run the hooks that Gemini extensions bring. Use the Gemini CLI in a terminal instead (VS Code’s own terminal is fine).
+Antigravity, and editors not listed here: not supported. Cloakroom installs nothing there.
+More in Known limits.
+
+### Updating
+Claude Code: Claude Code updates the Cloakroom plugin, and the plugin then updates the cloakroom program the next time you start Claude Code. A plugin update comes out a few days after each new Cloakroom release. Claude Code only does this by itself if automatic updates are on for the place you added Cloakroom from (Claude Code calls it a marketplace). They’re on if you added Cloakroom from the plugin directory on claude.ai, and off otherwise. To switch them on:
+- In Claude Code, type /plugin and press Enter.
+- Go to the Marketplaces tab and choose cloakroom.
+- Choose Enable auto-update.
+When an update arrives, Claude Code says “Run /reload-plugins”: type that, or restart Claude Code. To update right away instead, run this in a terminal:
+
+```
+claude plugin update cloakroom@cloakroom
+```
+
+Codex, Gemini CLI, Cursor, git commits, or a cloakroom you installed yourself: run cloakroom update in a terminal. It updates Cloakroom with the installer you used (uv, pipx or pip) and keeps the optional parts you had. Then it sets up Cloakroom’s checks again for Codex, Gemini CLI, Cursor and git commits, only where they were set up before.
+
+### Uninstall
+- In Claude Code: /plugin uninstall cloakroom@cloakroom.
+- Stop the service: cloakroom status shows if it runs; it stops when you log out, or end the python process listening on port 37787.
+- Remove the program, with whatever installed it: uv tool uninstall cloakroom or pipx uninstall cloakroom. If the plugin installed it without uv or pipx, it lives in ~/.cloakroom/venv and step 4 removes it.
+- Delete ~/.cloakroom (config, encrypted vault, labels, rules, logs).
+- Delete the vault key: Keychain Access on macOS (search "cloakroom"), Credential Manager on Windows, or your Secret Service keyring on Linux.
+- Delete the downloaded model (about 1 GB): run hf cache delete (or huggingface-cli delete-cache) and pick perplexity-ai/PII-Tracer. Deleting only the models--perplexity-ai--PII-Tracer folder can leave the weights behind, since they may be stored as links to a shared folder.
+
+### Pick how you’ll run it
+Easiest: add the plugin (above) and let it install Cloakroom on the next start. It uses uv or pipx if either is installed, otherwise a private Python environment in ~/.cloakroom/venv (needs Python 3.10+). If the install fails, Claude Code says so and it retries after 10 minutes. The table is for installing by hand.
+| Your machine | Install | What you get
+| Apple Silicon Mac, or an NVIDIA GPU | uv tool install "cloakroom[model,torch]" | Full mode (keys plus names and addresses) on the GPU, about 20 ms per check
+| Any other machine (Intel Mac, most Windows and Linux) | uv tool install "cloakroom[model,torch]", then once: cloakroom export-onnx (saves a copy of the model that runs fast on a CPU) | Full mode on the CPU. Before the export it works but is slow (about 0.5 s per check); after it, about 60 ms on a modern CPU
+| Just trying it, or an automated build machine (CI) | uv tool install cloakroom and CLOAKROOM_MODE=rules | Rules only: instant, no model download, but misses names and personal data in ordinary sentences
+Add ocr inside the brackets to also read text in screenshots and scans. Without it, scans and pictures are held back.
+pipx install ... works the same way as uv tool install .... The model extras need about 1 GB of disk on a Mac and up to about 4 GB elsewhere (mostly PyTorch). Python 3.10 or newer.
+To try it on one project first, install the plugin for that folder only. From inside the folder:
+
+```
+claude plugin marketplace add shanjeevrajendran/cloakroom --scope local
+claude plugin install cloakroom@cloakroom --scope local
+```
+
+Other projects stay untouched.
+
+### Using it outside Claude Code
+The same engine works on any file or pipe, which is handy for checking what it would do:
+
+```
+cloakroom check config.py        # what would be masked, by kind; never prints the values
+cloakroom explain config.py      # every finding with the rule that found it, and what was skipped as safe
+cloakroom mask config.py         # the masked text, as the agent would see it
+cat app.log | cloakroom check -  # read from stdin
+cloakroom check --mode rules .env
+```
+
+Other commands: Commands.
+
+### Machines with no screen, automated builds (CI) and testing
+
+```
+# just trying it, or a CI machine: rules only, no model download
+uv tool install cloakroom
+CLOAKROOM_MODE=rules
+```
+
+- Vault key
+The vault is Cloakroom’s encrypted file of the real values it hid. Its key lives in your system’s password store (Keychain, Credential Manager, Secret Service). On a machine without one, set CLOAKROOM_VAULT_KEY (a 256-bit key, base64 or 64 hex characters). Otherwise Cloakroom uses a key file only you can read, and cloakroom doctor says so.
+- Dry run
+CLOAKROOM_DRY_RUN=1 lets everything through and logs what Cloakroom would have done to ~/.cloakroom/dry-run.log. Useful for trying it on a real project before trusting it.
+- Separate homes
+CLOAKROOM_HOME moves the config, vault and model files; CLOAKROOM_PORT moves the local service (default 37787).
+
+### If something looks wrong
+
+#### cloakroom not found
+Open a new terminal. The program lives in ~/.local/bin (on Windows, %USERPROFILE%\.local\bin); the installer adds that folder to your shell profile (~/.zshenv for zsh, ~/.bashrc and ~/.profile or ~/.bash_profile for bash) or, on Windows, to your user PATH.
+
+#### Still setting up, or it failed
+Progress, and numbered steps when something needs you, are written to ~/.cloakroom/bootstrap.log. More in Setup.
+
+#### A Linux machine without curl
+When neither uv nor pipx is there, Cloakroom fetches uv, which needs curl or wget. If a Linux machine has neither, Cloakroom tells you the steps: sudo apt install curl (Ubuntu/Debian) or sudo dnf install curl (Fedora/RHEL), then restart Claude Code.
+
+#### Intel Mac
+Only the pattern rules run, so keys, cards and ID numbers are caught but most names and addresses are not. The AI model for names and addresses needs PyTorch or ONNX Runtime, and neither is built for Intel Macs.
+
+#### More fixes
+Blocked prompts, ports, model: FAIL and too much masking: Settings and fixes.
+
+<!-- https://cloakroom.sh/security.html -->
+## Security model
+What Cloakroom stores stays on your machine and is not sent anywhere. The values it hides are encrypted. Its job is to keep secrets and personal data away from the model, so a way around it is a security bug.
+Report a vulnerability
+For auditors: the vault files (where the hidden values are saved) are encrypted with AES-GCM. The key sits in your system’s password store, such as the macOS Keychain. The file log (~/.cloakroom/filelog.bin) is encrypted the same way. The activity log is tamper-evident, not tamper-proof: cloakroom report --verify spots a changed line, but someone who rewrites every later line can hide the change.
+The cloakroom of the Leipzig Opera House.
+
+### What is stored
+- The vault
+The real values Cloakroom hides are saved here, in an encrypted file for each session.
+- The file log
+A record of where real values were put back into files the agent wrote. The log (~/.cloakroom/filelog.bin) is encrypted like the vault and holds no values: they are read back from the file when needed.
+- Your rules
+Rules you make from the dashboard are stored encrypted in ~/.cloakroom/rules.bin; the allow list stays yours to edit by hand.
+- The activity log
+A record of what Cloakroom did. It keeps no values or text, but it does keep file paths (masked like any output) and the program name of each shell command. It is tamper-evident, not tamper-proof: an edited line shows up, but the log can’t stop the edit.
+- Held commands
+Only a fingerprint of a held command is stored (~/.cloakroom/held.json), made with a secret key (a keyed hash). The command itself is not stored.
+- Keys you hand over
+Entries from cloakroom give expire after 24 hours; --forget removes one now.
+
+### Where
+~/.cloakroom
+- filelog.bin The file log, encrypted
+- rules.bin Your rules, encrypted
+- held.json Fingerprints of held commands
+The dashboard, on 127.0.0.1.
+
+#### The vault key
+The vault files are encrypted with AES-GCM. The key lives in your system’s password store (macOS Keychain, Windows Credential Manager, Linux Secret Service), or in CLOAKROOM_VAULT_KEY. When there is no password store, it goes in a key file only you can read (permissions 0600), and cloakroom doctor warns you.
+On a Mac, Apple’s own security tool creates and reads the Keychain item, so there is no Keychain password prompt naming “python” on first run or after a Python update. If you used Cloakroom 1.3 or older, macOS may ask one last time while the key is copied into the new item.
+
+#### Cloakroom’s own folder
+The agent can’t change ~/.cloakroom: a write there, or a shell command that names it, is refused. So the agent can’t pause Cloakroom or edit its rules.
+
+#### The dashboard
+The dashboard (cloakroom dashboard) is reachable only on 127.0.0.1, with a one-time sign-in link; restarting the service signs the browser out.
+
+#### Claude Code’s own records
+Claude Code’s local session log (~/.claude/projects/...) records the tool input after Cloakroom put the real values back, so those values also appear in that log on your disk. They are not sent to the model.
+
+### What leaves your machine
+- The model, once
+First run downloads the AI model that finds names and addresses (PII-Tracer, at one fixed version) from Hugging Face. A machine with no internet needs it downloaded beforehand.
+- Sending data
+Commands that would send a secret off your machine, or move money, wait for your OK. A web fetch, an MCP tool call (an add-on tool) or a prompt to a subagent that holds a real value is stopped before it runs.
+- Not covered
+Codex’s own web search (runs on OpenAI’s servers).
+
+### What it stops
+Beyond hiding values, Cloakroom holds some actions, watches some things for you and gives you safer ways to hand over a key. Each item links to the limit that goes with it.
+
+#### Holds
+- Sending-data hold
+- Money-movement hold
+- Write-time and commit check
+- Can’t approve its own hold
+- Added hooks and MCP servers
+- Program missing  cr: allow
+Typed as your prompt, the agent never sees it. The same call runs once.
+
+#### Sending-data hold
+Stops a shell command that would send a secret off your machine. It checks the command before it runs: if it can send data out and holds a secret Cloakroom has seen, a key its rules recognise, or a token of 16+ characters typed out in full in a login header (such as Authorization), it is refused.Example: a curl call with your API key in its header.To send it anyway, type cr: allow as your prompt (the agent never sees it), then ask the agent to run the same command again. It passes once, within 10 minutes.Limit: Secrets it has never seen.
+
+#### Money-movement hold
+Stops a tool call that would move money: a request that changes something at a payment service address on Cloakroom’s list, a payment command-line tool, or an MCP tool (an add-on tool) whose name carries a money verb, such as pay or create_payout.Example: an MCP tool called create_payout is held with one line naming it.cr: allow lets the same call run once.Limit: Money moved by programs.
+
+#### Write-time and commit check
+Stops a key or password from landing in a file in a git repo that is not git-ignored. The call is denied and the agent is told to put the value in .env. Before the agent runs git commit or git push, a key or password in what would be committed holds the command.Example: the agent tries to write an API key into config.py.Limit: Keys written by scripts.
+
+#### The agent can’t approve its own hold or switch Cloakroom off
+Stops an agent from lifting a hold itself or turning Cloakroom off. cloakroom allow, allow-host and uninstall refuse to run in an agent’s shell, and a shell command that runs them is denied. Uninstalling Cloakroom, or removing its program, is held too. So is reading Cloakroom’s vault key out of the Keychain (security find-generic-password naming it, a decrypted dump-keychain, or keyring).Example: the agent runs cloakroom allow to let its own held command through; it is refused.Type cr: allow in the chat, or run the command in your own terminal.Limit: Built at run time.
+
+#### A hook or MCP server the agent adds is held
+Stops an agent from slipping a command into its own settings. A hook (a command the agent runs by itself before or after an action) or an MCP server (an add-on tool) written into .mcp.json, .claude/settings.json, Codex’s config.toml or hooks.json, Cursor’s hooks.json or mcp.json, .gemini/settings.json or a Gemini extension waits for cr: allow. The message names the file, the line and the command. Edits that add no command go through.Example: the agent adds a hook that runs a script from a file it wrote.Limit: Built at run time.
+
+#### Nothing gets through when the program is missing
+If the cloakroom command is missing, the plugin blocks prompts and denies tool calls instead of letting data through.Example: you remove the program by mistake; your next prompt is blocked, not passed on.
+
+#### Watches
+- Which keys your agents saw
+- When a pull changes what runs
+- Where your agent sends data
+- Failed tool calls
+
+#### Which keys your agents saw
+Shows the keys and passwords Claude Code, Codex CLI, Gemini CLI and Cursor’s agent saw. Each is a hint, never the key, and the list ends with “Rotate these”: keys to replace with new ones. With --personal it also finds personal data you typed in old chats with any of the four agents (names, emails, addresses, account numbers).Example: a line like ghp_…LmPq.Command: cloakroom exposureLimit: The exposure list.
+
+#### Warns when a pull changes what your agent runs
+cloakroom scan lists every command a repo’s agent and editor config would run. It flags the setup the October 2026 npm worm used: an agent hook and an editor task that run each other’s files. After cloakroom install git-hook, each pull, checkout or merge that adds or changes such a command prints it. It warns, never blocks.Example: a pull adds an editor task that runs a file an agent hook also runs.Command: cloakroom scan
+
+#### Where your agent sends data
+Lists the sites your agent’s commands, web fetches and MCP calls went to, with the kinds of data they carried. The dashboard shows the same in “Where data went”. cloakroom allow-host example.com builds an approved-sites list; once it is on, a call to any other site is held. An email, phone number, name or your username in a web address or header is held too.Example: after you allow example.com, a fetch to another site is held.Command: cloakroom report --destinations
+
+#### Failed tool calls counted as not checked
+A tool call that fails in Claude Code is counted as “not checked”. It shows in the event log, in “Checks skipped” in cloakroom report, on the dashboard, and as one note per session.Example: a command with a non-zero exit.Limit: Failed commands.
+
+#### Safer handling
+- Hand the agent a key safely
+- Stopped prompts leave the saved chat
+
+#### Hand the agent a key safely
+Asks for the value in a hidden terminal prompt and gives you a placeholder to paste. When the agent writes that placeholder into a local file or command, the real value goes back in. The AI never sees it.Example: cloakroom give STRIPE_KEY, then paste the placeholder into your prompt.Command: cloakroom give NAME
+
+#### Stopped prompts leave the saved chat
+Claude Code also saves every chat on your disk. A prompt Cloakroom stops is taken out of that saved copy for the current session (right away, after the next reply and when the session ends), so the key you typed doesn’t stay behind. Claude Code only.Example: you paste a key into a prompt and it is stopped; the saved chat doesn’t keep it.Limit: Prompts.
+
+### What it cannot catch
+It stops accidental exposure: secrets and personal data in files, logs and command output an agent reads while working. It is not a sandbox (a sealed-off space the AI can’t get out of). A prompt injection (hidden instructions in a file that steer the AI) is contained, not prevented. The agent only ever has placeholders. Secrets Cloakroom has seen are held on the way out, whatever tool carries them. And the agent can’t approve its own held call, switch Cloakroom off or add a hook. Out of scope: an AI taken over this way that is set on sneaking data out through its own encodings, or a value built a piece at a time; data you paste into prompts on purpose (prompts can be blocked, not rewritten); what other tools on your machine send elsewhere.
+
+#### Prompts
+Prompts can only be blocked, not masked. A blocked prompt never reaches the model. Claude Code writes it to the chat it saves on disk, and Cloakroom takes it out of the current session’s copy (see Stopped prompts leave the saved chat). Codex and Gemini keep it in their saved chats.
+
+#### Failed commands
+In Claude Code, the error output of a tool call that fails goes through a hook step that can add notes but can’t change the text. So it can’t be masked and may reach the model with a key or personal value in it. Keep keys out of commands that print them.
+
+#### Secrets it has never seen
+Cloakroom looks for disguised copies (encoded or hashed) of values it already knows, so a secret it has never seen isn’t caught in any form. Not covered: salted or keyed hashes (HMAC, bcrypt, scrypt: hashes mixed with random extra data or a secret key, so Cloakroom can’t work them out from the value alone), other hashes (SHA-512, CRC), base32, upper/lower case changes of a key, and values shorter than 8 characters.
+
+#### Keys written by scripts
+A key split into pieces, or one with no known pattern and not seen earlier in the session, isn’t caught when a file is written.
+
+#### Money moved by programs
+The money-movement hold sees the command or tool call, not what a program does once it runs. A script or app that calls a payment API isn’t held.
+
+#### Built at run time
+These holds read the command’s text. The agent runs as you, so one that builds Cloakroom’s folder name or a command piece by piece, and fakes a terminal, can still edit Cloakroom’s files or approve a hold. Only the agent’s own sandbox, if it runs in one, stops that.
+
+#### The exposure list
+cloakroom exposure lists only what Cloakroom detected: a key it missed leaves no line, so an empty list is not proof nothing leaked. --personal reads only what you typed; for Gemini CLI that was checked against its published source code, not a live chat.
+Every limit found in live tests, per agent: Known limits.
+
+### Report a way around it
+A cloakroom token: you keep the number, the coat stays behind the counter.
+- Privately
+Please report privately through GitHub: the Security tab of the repo, then Report a vulnerability. Don’t open a public issue for a way around it; that would teach everyone the trick before there’s a fix.
+- What to include
+The Cloakroom version (uv tool list or pip show cloakroom), your OS, the mode (full or rules), and a minimal example with fake values that shows the problem.
+- Response
+This is a one-person project. I aim to reply within a week and to ship a fix, with credit if you want it, before the details are public.
+- Report a vulnerability
+- SECURITY.md

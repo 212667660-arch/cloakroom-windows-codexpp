@@ -1,0 +1,15 @@
+{
+  "id": "cloakroom-windows-bridge",
+  "name": "Cloakroom Windows Bridge",
+  "version": "0.1.0",
+  "description": "Manages Cloakroom's user-level Codex hooks on Windows and shows local, value-free privacy status.",
+  "engines": { "codexpp": 1 },
+  "renderer": ["main.js"],
+  "backend": { "script": "backend/main.mjs" },
+  "manager": {
+    "page": "manager.html",
+    "title": "Cloakroom 隐私防护",
+    "nav": "management",
+    "icon": "shield"
+  }
+}

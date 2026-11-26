@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloakroom releases</title>
+<meta name="description" content="Every Cloakroom release, newest first, with its changes, from CHANGELOG.md.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1f10">
+<link rel="canonical" href="https://cloakroom.sh/releases.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cloakroom">
+<meta property="og:title" content="Cloakroom releases">
+<meta property="og:description" content="Every Cloakroom release, newest first, with its changes, from CHANGELOG.md.">
+<meta property="og:url" content="https://cloakroom.sh/releases.html">
+<meta property="og:image" content="https://cloakroom.sh/img/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='9' fill='%230d1117'/%3E%3Cg fill='%2356d364' stroke='%2356d364' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round' transform='translate(4 4) scale(.82)'%3E%3Cpath d='M4 6H40V16A6 6 0 0 0 40 28V38H4V28A6 6 0 0 0 4 16Z'/%3E%3Cpath d='M14 22H30' stroke='%230d1117' stroke-dasharray='3 3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700&family=Figtree:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Cloakroom, home">
+    <svg viewBox="0 0 44 44" width="28" height="28" aria-hidden="true"><g fill="#c6f19d" stroke="#c6f19d" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6H40V16A6 6 0 0 0 40 28V38H4V28A6 6 0 0 0 4 16Z"/><path d="M14 22H30" stroke="#0f1f10" stroke-dasharray="3 3"/></g></svg>
+    <span>Cloakroom</span>
+  </a>
+  <nav class="site" aria-label="Site">
+    <a href="install.html">Install</a>
+    <a href="commands.html">Commands</a>
+    <a href="how-it-works.html">How it works</a>
+    <a href="security.html">Security</a>
+    <a href="settings.html">Settings</a>
+    <a href="releases.html" aria-current="page">Releases</a>
+    <a href="writing.html">Writing</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site menu">
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="how-it-works.html">How it works</a>
+      <a href="security.html">Security</a>
+      <a href="settings.html">Settings</a>
+      <a href="releases.html" aria-current="page">Releases</a>
+      <a href="writing.html">Writing</a>
+      <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main id="main">
+<section class="hero page-hero page-hero--short container" aria-labelledby="page-title">
+  <h1 id="page-title">Releases</h1>
+  <p class="lead">Every release, newest first, from CHANGELOG.md.</p>
+</section>
+
+<section class="sec container" aria-label="Changelog">
+  <div class="rel-list">
+  <article class="release" id="v1-5-0" aria-labelledby="v1-5-0-t">
+    <div><h2 id="v1-5-0-t">1.5.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Personal data near the end of long, dense output (a log, a CSV of numbers, a hex dump, minified JSON) could reach the agent unmasked. The model reads a limited amount of text at a time and was handed more than that, so the last part of each stretch of such text got no model check. Keys, cards, emails and phones there were still caught by the rules; names, addresses and other things only the model finds were not. Text now goes to the model in pieces it reads in full, cut at line breaks.</li>
+      <li>Rules mode: a name written a second time into a file Cloakroom had already logged went through unmasked in that tool call's output. It is masked now.</li>
+      <li>Rules mode: two tool calls that ran at the same moment could give one placeholder to two different values, or leave a value that could not be restored. A session's vault file now has one writer at a time.</li>
+      <li>A check that would take longer than the agent waits for a hook now stops early and the output is withheld, as on any error. Before, an agent that stopped waiting decided for itself what happened next (Gemini CLI goes on with the unchecked original).</li>
+      <li>Much faster on large files and long output. A large CSV is checked in a fraction of the time it took, and a file a command names is read by the model once, not once before the command runs and again as its output.</li>
+      <li>A call to the local service that times out is no longer sent a second time, and no second service is started. The service was busy, not down, and did the same work twice.</li>
+      <li>The service keeps the vaults of the most recent sessions in memory, not every session's for as long as it runs, and takes in what a hook wrote to a session's vault file.</li>
+      <li><code>python bench/speed.py</code> prints how long each step takes on your machine (<code>--model</code> adds the model).</li>
+      <li>Inside: <code>hook.py</code> is three modules, the long functions are split into named steps, and modules use each other's public names. No command, setting or file format changed.</li>
+      <li>Known limit: a first check by the model takes a little longer on dense text than in 1.4.0, because all of the text is now read (see docs-LIMITS, "Speed").</li>
+      <li>Known limit: on Windows, when another process keeps a session's vault file locked for two seconds, the write goes ahead without the lock (see docs-LIMITS, "Vault file lock on Windows").</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v1-4-0" aria-labelledby="v1-4-0-t">
+    <div><h2 id="v1-4-0-t">1.4.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li><code>cloakroom exposure --personal</code> also finds personal data you typed in old Codex, Cursor and Gemini CLI chats, not only Claude Code (<a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/README.md#commands-youll-use">details</a>). Only what you typed is read, never tool output or the agent's replies.</li>
+      <li>macOS: no more Keychain password prompt naming "python" on first run or after a Python update (<a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/README.md#how-it-works">details</a>). The vault key now sits in a Keychain item Apple's own <code>security</code> tool creates and reads; if you used 1.3 or older, macOS may ask one last time while the key is copied, and the old item is left as it was. An agent's shell command that tries to read the key out of the Keychain is denied.</li>
+      <li>Known limit: Gemini CLI chats were checked against Gemini CLI's published source, not a live chat (see docs-LIMITS, "cloakroom exposure --personal").</li>
+      <li>Known limit: the gate reads the command's text, so a command built piece by piece at run time can still read the key (see docs-LIMITS, "An agent can't read Cloakroom's vault key").</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v1-3-0" aria-labelledby="v1-3-0-t">
+    <div><h2 id="v1-3-0-t">1.3.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>An agent can no longer approve its own held call: its shell commands that run <code>cloakroom allow</code>, <code>allow-host</code> or <code>uninstall</code> (any path, <code>python -m</code>, <code>uvx</code>, inside <code>bash -c</code>, <code>$(...)</code>, a script it runs, or a fake terminal) are denied. These commands also refuse to run in an agent's shell or without a terminal; in your own terminal they work as before.</li>
+      <li>A hook or MCP server written into an agent's config (<code>.mcp.json</code>, <code>.claude/settings.json</code>, Codex's <code>config.toml</code> and <code>hooks.json</code>, Cursor's <code>hooks.json</code> and <code>mcp.json</code>, <code>.gemini/settings.json</code>, Gemini extensions) is held until you type <code>cr: allow</code>. The hold names the file, the line and the command. Removing Cloakroom's own entry there is held the same way. Edits that add no command, and reading config, go through.</li>
+      <li>An agent can no longer remove Cloakroom itself: <code>uv tool</code>, <code>pipx</code>, <code>pip</code>, <code>uv pip</code> or <code>brew</code> uninstall of cloakroom, and removing, moving or un-executing the installed program or its tool folder, are denied, on Windows too (Git Bash paths like <code>/c/Users/...</code>, <code>cloakroom.exe</code>, uv's and pipx's folders there). Updating Cloakroom and removing other packages go through.</li>
+      <li>Codex can no longer delete Cloakroom's own files with a patch, and a folder name hidden behind a wildcard (<code>.cloak*</code>) is now seen.</li>
+      <li>The scan command also lists Cursor's <code>hooks.json</code> and <code>mcp.json</code>.</li>
+      <li><code>cloakroom exposure --personal</code> also looks for personal data (names, emails, addresses, account numbers) in what you typed in old Claude Code chats. Claude Code transcripts only for now; it is slow, uses the model, and is lightly tested, so treat its list as a starting point.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v1-2-0" aria-labelledby="v1-2-0-t">
+    <div><h2 id="v1-2-0-t">1.2.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Codex: a picture opened with <code>view_image</code> is read on your machine, and Codex gets its text, masked, instead of the picture. A picture with no readable text is held back with a note, and <code>"allow_images": true</code> lets pictures through unchecked with a warning. Before, the picture's data was read as a key, so Codex never saw it.</li>
+      <li>An example address that shares its name with an email masked earlier (<code>sam@example.com</code> after <code>sam@yourcompany.com</code>) is no longer withheld as encoded output.</li>
+      <li>Cursor's editor: checked with Cloakroom. Shell output, file reads, typed messages, @-mentioned files and MCP output are covered there; Tab completion isn't.</li>
+      <li><code>cloakroom proxy</code> now reads zstd-compressed request bodies, so Codex CLI signed in with ChatGPT is masked instead of refused.</li>
+      <li><code>cloakroom proxy install codex</code> sees a ChatGPT sign-in and points Codex at the new <code>/chatgpt</code> route, which forwards to chatgpt.com. Run it again if you switch Codex's sign-in.</li>
+      <li>The proxy answers a WebSocket attempt with 426, so Codex switches to ordinary requests at once instead of retrying for about ten seconds.</li>
+      <li>A compressed body is checked against <code>proxy_max_mb</code> while it is decompressed, so a small compressed body can't expand past the limit.</li>
+      <li>New dependency on Python 3.10-3.13: <code>backports.zstd</code> (stdlib on 3.14). Without it, zstd bodies stay refused and <code>cloakroom doctor</code> says so.</li>
+      <li>Cloakroom no longer asks the macOS Keychain for its key when HOME has been pointed somewhere else (tests, sandboxes, kits); it uses a private key file there instead. <code>cloakroom doctor</code> says which.</li>
+      <li>Cursor shell commands now keep a non-default CLOAKROOM_HOME and CLOAKROOM_PORT, so the masked-output runner finds its data folder.</li>
+      <li>The names and ids in the plugin list Codex sends about itself (<code>Name (plugin-id@marketplace)</code>) are no longer masked as people and email addresses, and Codex's working folder is no longer masked as a web address in full mode. An email address now needs a dotted domain; one on a host without a dot, like <code>jane@intranet</code>, isn't masked.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v1-1-0" aria-labelledby="v1-1-0-t">
+    <div><h2 id="v1-1-0-t">1.1.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Detects more keys on their own, without a <code>token =</code> label: GitLab, npm, PyPI, DigitalOcean, xAI and Groq tokens, Slack and Discord webhook links, Telegram bot tokens, and PGP private key blocks.</li>
+      <li>Commit, tag and git-notes messages now keep placeholders instead of real values, so a key typed into a commit message is no longer written into history.</li>
+      <li>Cursor: if the git ignore check can't run, the file is treated as ignored, so no masked copy is made of a file Cursor may be hiding.</li>
+      <li>Proxy: a request whose Content-Length is over <code>proxy_max_mb</code> is refused with a 503 before its body is read into memory.</li>
+      <li><code>max_output_tokens</code> and similar parameter names are no longer treated as secrets (the keyed-secret rule was matching <code>token</code> and <code>pass</code> inside longer names, which showed up in Codex tool descriptions).</li>
+      <li>Passport numbers after a "Passport:" label are masked by their own rule (rules mode used to catch them only by accident).</li>
+      <li>Dashboard: new Console look, solid icon in the header and as favicon, refreshed preview.</li>
+      <li>Cursor's command-line agent: <code>cloakroom install cursor</code> adds Cloakroom's hooks to <code>~/.cursor/hooks.json</code>, next to yours (<code>uninstall</code> removes only its own). Cursor can't swap a tool's output for a masked copy, so Cloakroom changes the input: a file read goes to a masked copy of the file, a shell command runs inside Cloakroom, which prints only masked output, and a command that skipped the check is refused. MCP tool output is masked, real values are kept out of MCP and subagent calls and out of files git would commit, and placeholders in commands get their real values back. A file write that carries a placeholder is refused and the agent is told to write through the shell, since Cursor ignores a hook's rewritten input on its Write tool. <code>cloakroom doctor</code> shows whether the hooks are installed and warns about another hook on Cursor's tool calls. Mac and Linux.</li>
+      <li><code>cloakroom allow</code> lets the command Cloakroom last held run once, for agents with no prompt to type <code>cr: allow</code> in.</li>
+      <li><code>bench/live_cursor.sh</code>: a live check of the Cursor adapter with your own Cursor login.</li>
+      <li>Known limit: Cursor's command-line agent doesn't run its prompt hook, so typed prompts aren't checked; its own web search isn't seen; Cursor's Grep tool is refused when it would show file contents; the editor hasn't been checked (see docs-LIMITS, "Cursor").</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v1-0-0" aria-labelledby="v1-0-0-t">
+    <div><h2 id="v1-0-0-t">1.0.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Where your agent sends data, and a way to limit it (<a href="https://cloakroom.sh/security.html#stop-destinations">details</a>). Every command that sends data (<code>curl</code>, <code>wget</code>, <code>ssh</code>, <code>scp</code>, <code>git push</code>, network one-liners), every WebFetch and WebSearch, and every MCP call to a remote server now logs where it went: the host and the kinds of data it carried (<code>EMAIL x1</code>), never a value. <code>cloakroom report --destinations</code> prints the calls, holds and kinds per host, and the dashboard has a "Where data went" list. Calls to <code>localhost</code> are not logged.</li>
+      <li><code>cloakroom allow-host HOST</code> builds an approved-sites list (<code>*.example.com</code> is allowed, <code>*</code> alone is not). It does nothing until you set <code>"egress": "allowlist"</code> in <code>~/.cloakroom/config.json</code>; then a call to any other site is held, whatever it carries, and <code>cr: allow</code> lets that one call through. A call whose destination Cloakroom can't read (<code>aws s3 ls</code>) is held too. Off by default: nothing changes until you turn it on.</li>
+      <li>A command, WebFetch or MCP call whose address, query string or headers carry your email address, phone number, name or your computer's username is now held, naming the kind (<code>cr: allow</code> lets it through once). The username comes from the operating system, not from <code>$USER</code>.</li>
+      <li><code>cloakroom proxy</code>: point any tool that lets you set its API address (Claude Code, Codex CLI, Gemini CLI) at a small server on your machine (<a href="https://cloakroom.sh/how-it-works.html#agents">details</a>). It masks the text in every request body the way file reads are masked, forwards the request with the same headers (never read, logged or changed), and passes the reply back as a stream. <code>cloakroom proxy install claude|codex|gemini</code> writes the address into that tool's own config (<code>--print</code> only shows it, <code>uninstall</code> puts back what was there). Values it masks are restored when a hook writes their placeholder to a local file or command; they are kept encrypted for 24 hours. Each request goes into the where-it-went ledger (host and kinds), the approved-sites list applies to its upstreams, and <code>cloakroom doctor</code> shows whether it runs. Off until you start it; Mac, Linux and Windows.</li>
+      <li>Known limit: the proxy covers tools that let you set the API address. Cursor and Copilot send through their own servers and are not covered; headers are not scanned; the agent's own traffic that doesn't go through the proxy is not seen; a body the proxy can't read (compressed with zstd or brotli, not JSON, over <code>proxy_max_mb</code>) is refused with an error and never sent; Codex CLI and Gemini CLI signed in with ChatGPT or a Google account are not covered, and Codex with a ChatGPT sign-in is refused because it compresses with zstd; <code>proxy install codex</code> warns about it (see docs-LIMITS, "Cloakroom proxy").</li>
+      <li>Known limit: the proxy's placeholder store is machine-wide and kept for 24 hours, so any session on the same machine can restore a placeholder the proxy made (see docs-LIMITS, "Cloakroom proxy").</li>
+      <li>Known limit: the ledger and the approved-sites list only see calls that pass through Cloakroom's checks, not the agent's own calls to its model provider or a tool that runs no check (see docs-LIMITS, "Outgoing data").</li>
+      <li>Known limit: the error output of a failed command can still reach the model unmasked, carried over from 0.9.0 (see docs-LIMITS, "Failed commands").</li>
+      <li>Release gate: <code>scripts/release_check.sh</code> also runs the test suite under the oldest Python <code>pyproject.toml</code> allows (3.10), and fails on generated site pages that show an older version (<code>python scripts/gen_pages.py --local</code> regenerates them).</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-9-0" aria-labelledby="v0-9-0-t">
+    <div><h2 id="v0-9-0-t">0.9.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li><code>cloakroom give NAME</code>: hand the agent a key without pasting it into a prompt. You type the value hidden in a terminal and get a placeholder to paste; when the agent writes the placeholder into a local file or command, Cloakroom's restore puts the real value back, and tool output that shows it is masked again. Works in Claude Code, Codex CLI and Gemini CLI, for every session in that project. <code>--list</code> shows names and hints (<code>sk-…Q4z</code>), <code>--forget NAME</code> removes one, entries expire after 24 hours (<code>--hours N</code>). A prompt containing <code>cr: give NAME</code> is stopped with the terminal command. The value is stored encrypted and never reaches a log, event, the dashboard or the session vault.</li>
+      <li>A prompt Cloakroom stops no longer stays in the session's saved transcript. Claude Code keeps every chat in a file on disk; the same code as <code>cloakroom clean-history</code> now takes the stopped values (keys, passwords and any personal data that made it stop) out of the current session's transcript only, right after the stop, after the next reply and when the session ends. At session end it also replaces any key or password it finds in that file. The usual report line is shown, and <code>cloakroom report</code> counts these as "scrubbed". No backup is kept (it would keep the values). Turn it off with <code>"scrub_transcript": false</code> in <code>~/.cloakroom/config.json</code>. Claude Code only: Codex and Gemini transcripts are not touched (see docs-LIMITS).</li>
+      <li>The plugin registers Cloakroom for Claude Code's <code>Stop</code>, <code>SessionEnd</code> and <code>PostToolUseFailure</code> events (the hook command takes a new <code>scrub</code> event).</li>
+      <li>A tool call that fails in Claude Code (for example a command with a non-zero exit) is now counted as "not checked": it shows in the event log, in "Checks skipped" in <code>cloakroom report</code>, on the dashboard, and as one note per session.</li>
+      <li>Known limit: the error output of a failed call still can't be masked, because Claude Code lets this hook add notes but not change the text, so it may reach the model with a key in it (see docs-LIMITS, "Failed commands").</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-8-1" aria-labelledby="v0-8-1-t">
+    <div><h2 id="v0-8-1-t">0.8.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>A stopped prompt gives you your message back with placeholders to send instead (Claude Code, Codex, Gemini CLI): the stop message says why in one line, then "Send this instead:" with your text, each key or personal value swapped for a placeholder (<code>PII_EMAIL_1_k7q2ab</code>), then the <code>cr!</code> line. The session keeps the real values, so when the agent writes a placeholder into a file or a local command, the real value goes back in on your machine. Over 10,000 characters, or when only the rules could check the prompt, the message gives the old advice instead. The event for a stopped prompt is unchanged (kinds only). Gemini CLI: a note Cloakroom adds to a stop now shows under the stop message instead of replacing it.</li>
+      <li><code>cloakroom update</code>: updates Cloakroom with the installer you used (uv, pipx or pip) and keeps the optional parts you had (the detection model and OCR). Then it sets up Cloakroom's checks again for Codex, Gemini CLI and git commits in the current folder, only where they were set up before, so they match the new version, and says when Codex needs you to approve them again (<code>/hooks</code>). When it can't tell which installer you used, on Windows, or for a copy installed from Cloakroom's source code, it changes nothing and prints the commands to run. <code>--check</code> shows what it would do without changing anything. It leaves the Claude Code plugin to Claude Code.</li>
+      <li><code>cloakroom doctor</code> shows the program's version and, when Claude Code has the Cloakroom plugin, the plugin's version, with one line on what to do when they differ. It reads this from Claude Code's own files, offline.</li>
+      <li>README: a new "Updates" section: how updates reach you in Claude Code (and how to switch on automatic updates), and <code>cloakroom update</code> for Codex, Gemini CLI, git commits and copies you installed yourself.</li>
+      <li>Windows: writing a restored key to a file on another drive than the folder Claude was started in (for example a project on D: and a file under C:) was refused as "couldn't check"; it now works as on one drive.</li>
+      <li>Known limit: In Claude Code, output from a command that fails (non-zero exit) goes through a different hook event that Cloakroom does not yet handle, so it may reach the model unmasked. A fix is planned.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-8-0" aria-labelledby="v0-8-0-t">
+    <div><h2 id="v0-8-0-t">0.8.0</h2></div>
+    <div class="release-body">
+    <h3>Added</h3>
+    <ul>
+      <li><code>cloakroom exposure [--since DATE] [--format text|json]</code>: which keys and passwords your coding agents saw, so you know what to rotate. Part one reads Cloakroom's own log (per session and agent: where the key was seen and what Cloakroom did); part two scans old Claude Code, Codex CLI and Gemini CLI transcripts for keys from before Cloakroom, read-only. It ends with a "Rotate these" checklist and shows a hint (<code>ghp_…LmPq</code>), never the key. It lists only what Cloakroom detected: no line is not proof a key is safe.</li>
+      <li><code>cloakroom scan [folder]</code>: lists every command a repo's agent and editor config would run (<code>.claude/settings.json</code>, <code>.mcp.json</code>, <code>.codex/</code>, <code>.gemini/settings.json</code>, <code>.vscode/tasks.json</code>) and flags the npm worm's shape (an agent hook running a file in <code>.vscode/</code>, a folder-open task running a file in <code>.claude/</code>).</li>
+      <li><code>bench/black-october/</code>: the same Claude Code task on a repo of dummy secrets, with and without Cloakroom, then gitleaks and trufflehog on what each run left behind.</li>
+    </ul>
+    <h3>Changed</h3>
+    <ul>
+      <li><code>cloakroom install git-hook</code> also adds <code>post-checkout</code> and <code>post-merge</code> hooks: after a pull, checkout or merge, Cloakroom prints each new or changed command in the agent config files above, with its file and line. It only warns; nothing is blocked or edited. Run it again in a repo that already has the hook to get the new ones.</li>
+      <li>The event log records which agent made each call (Claude Code, Codex CLI, Gemini CLI), so <code>cloakroom exposure</code> can name it. Older lines say "unknown".</li>
+    </ul>
+    <h3>Fixed</h3>
+    <ul>
+      <li>A config file holding a short known value as typed (a database user like <code>litellm</code>, under 8 characters) is no longer withheld as "encoded or spaced-out"; the agent gets it masked as usual. Trade-off: a known value under 8 characters that appears as typed in a later output stays visible there, as the masking engine already leaves values that short alone (too likely to turn up by chance). Spaced-out and decoded copies of it are still withheld.</li>
+      <li><code>git add &lt;paths&gt; &amp;&amp; git commit</code> held by the agent's commit check now looks only at the paths <code>git add</code> stages, not every untracked file and unstaged change in the repo, so a key in an unrelated <code>.env</code> no longer holds the commit.</li>
+      <li>A placeholder in angle brackets with spaces (<code>"apiKey": "&lt;LITELLM_API_KEY from .env&gt;"</code>) is no longer taken for a real key, so writing a setup file that uses one isn't denied. A real key inside the brackets is still masked.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-7-2" aria-labelledby="v0-7-2-t">
+    <div><h2 id="v0-7-2-t">0.7.2</h2></div>
+    <div class="release-body">
+    <ul>
+      <li><code>cloakroom install git-hook</code> works on Windows: your commits and pushes are checked whether you commit from Git Bash, PowerShell or cmd, also when Cloakroom is installed in a folder with a space in its name. The git hook's tests now run on Windows too.</li>
+      <li>Clearer README and docs: plain English for a first-time user, and "placeholder" for the label the AI sees in place of a real value.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-7-1" aria-labelledby="v0-7-1-t">
+    <div><h2 id="v0-7-1-t">0.7.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Skipped checks are visible: when a check lets a call through without running in full (a commit or push over 4 MB or slower than 2 s, a git error, git too slow to say whether a written key would be committed, a new file over 2 MB in a commit, or the model not ready so only the rules checked), the event log gets a "skipped" line (reason, check, size and time; never values), you're told once per session per reason ("Cloakroom didn't check this git push: it was larger than 4 MB") in Claude Code, Codex and Gemini CLI, and <code>cloakroom report</code> has a "Checks skipped" section. The dashboard counts them on the "Tool calls checked" tile. A file over 512 KB that a command names is logged too, without a note: the command's output is still masked.</li>
+      <li><code>cloakroom install git-hook</code>: also checks commits you make yourself, with the same rules and your own known secrets. Adds <code>pre-commit</code> and <code>pre-push</code> hooks to the current repo (<code>core.hooksPath</code> respected), leaves another tool's hook alone, and is safe to run twice. Skip once with <code>--no-verify</code>; <code>cloakroom uninstall git-hook</code> removes it. A stopped commit or push is logged as held, and one it couldn't check (too large, too slow, git error) as skipped ("git commit (git hook)"), with the same line on the terminal.</li>
+      <li>Codex: <code>"codex_hold_long_running": true</code> in <code>~/.cloakroom/config.json</code> holds commands that obviously keep running (<code>tail -f</code>, <code>watch</code>, dev servers, <code>docker logs -f</code>, <code>ping</code> without <code>-c</code>, <code>--watch</code>...), whose later output Codex never shows a hook, with one line saying why; <code>cr: allow</code> lets one run once. Off by default; holds are counted as events (<code>"hold": "long-running"</code>) so false holds can be measured.</li>
+      <li>Gemini CLI: a call answered on the rules while the model starts is logged as a skipped model check and noted once per session (it was noted on every call). <code>cloakroom doctor</code> warns when Cloakroom's extension is disabled (<code>gemini extensions disable</code>) or Gemini's hooks are off (<code>hooksConfig.enabled: false</code>, or ours in <code>hooksConfig.disabled</code>), and says "can't tell" when it can't read those files.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-7-0" aria-labelledby="v0-7-0-t">
+    <div><h2 id="v0-7-0-t">0.7.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Codex: Cloakroom also protects OpenAI's Codex CLI (Mac and Linux). <code>cloakroom install codex</code> adds its hooks to <code>~/.codex/hooks.json</code> (your own hooks stay), <code>cloakroom uninstall codex</code> takes them out, and <code>cloakroom doctor</code> says whether they are there. Shell output and MCP results are masked, placeholders in shell commands and patches get their real values back, real values are kept out of MCP calls, and a prompt holding a secret is stopped with what to do next. Trust the hooks once in Codex (<code>/hooks</code>). Open gap: output of a command still running when Codex stops waiting isn't masked (<a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/docs-LIMITS.md#codex">limits</a>).</li>
+      <li>Gemini CLI: Cloakroom also protects Google's Gemini CLI (Mac and Linux). <code>cloakroom install gemini</code> writes a Gemini extension of its own to <code>~/.gemini/extensions/cloakroom/</code> (nothing else is changed), <code>cloakroom uninstall gemini</code> deletes it, and <code>cloakroom doctor</code> says whether it is there. Every tool's output is masked (pictures read by OCR or held back, PDFs held back), placeholders in shell commands, <code>write_file</code> and <code>replace</code> get their real values back, real values are kept out of MCP and web tools, and a prompt holding a secret is stopped. The hooks never wait for the model to load: Gemini would let the call through on a timeout (<a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/docs-LIMITS.md#gemini-cli">limits</a>).</li>
+      <li>Windows: the event log is written with plain line ends, so its hash chain checks out (a log from 0.6.6 with Windows line ends still reads), and file names in it start with <code>~</code> for your home folder whichever slash the path uses, so <code>cloakroom report</code> keeps the folder class.</li>
+      <li>Git Bash on Windows: the commit hold follows <code>cd /c/...</code> and <code>git -C /c/...</code> to the right repository.</li>
+      <li>Fail-closed hooks: the plugin's launchers (<code>hook.sh</code> for bash and Git Bash, <code>hook.ps1</code> for PowerShell) now stop a tool call when the cloakroom program answers nothing or something that isn't JSON: output is withheld, the call is denied, a prompt still goes through with a warning (<code>cloakroom doctor</code> says what is wrong). The program answers <code>{}</code> on a clean pass; a program older than the plugin, still waiting for its upgrade, may answer nothing.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-6" aria-labelledby="v0-6-6-t">
+    <div><h2 id="v0-6-6-t">0.6.6</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Disguised copies of known values: a secret Cloakroom has seen is also caught as an MD5, SHA-1 or SHA-256 hash, as hex (plain, <code>0x</code>, spaced, colon or <code>\x</code> escapes, also hex of <code>user:secret</code>), and reversed (keys and passwords of 12+ characters). A known email is caught as its hash; a known card or account number's last 4 digits after "ending in", "last 4" or <code>****</code>; a known email's distinctive local part on its own. Each copy keeps its source's kind with its own placeholder, so restore returns the exact form, and copies never seed further copies.</li>
+      <li>Fix: an encoded copy glued to a letter or digit (<code>0x...</code>, <code>%3D...</code>) is masked with the word around it, so restore finds its placeholder.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-5" aria-labelledby="v0-6-5-t">
+    <div><h2 id="v0-6-5-t">0.6.5</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Bank numbers: US routing numbers (ABA checksum and a routing word or field) and bank account numbers (an account word or field, a CSV column of that name, a NACHA entry line, or a routing number in the same record) are masked as a new kind, <code>PII_BANK_n</code>. Bare digits are never matched. Known bank numbers are also looked for encoded, like cards and IBANs.</li>
+      <li>Money-movement hold: a tool call that would move money (a write to a listed payment, payout or transfer API from a shell command or payment CLI, or an MCP tool named for it) is held with one line naming the endpoint or tool; <code>cr: allow</code> lets it run once and the log records both. On by default; <code>"money_hold": false</code> turns it off, and <code>"money_hosts"</code> / <code>"money_tools"</code> in <code>~/.cloakroom/config.json</code> extend the lists. A call that trips both this and the egress hold shows one hold and needs one <code>cr: allow</code>.</li>
+      <li>Bank numbers leave the benchmarks where 0.6.2 put them (CredData, the 200 safe samples, Gretel, ai4privacy, TAB): counting placeholders like <code>Account Number: 123456789</code> are left alone, as for cards, and a bank word inside a git commit hash or a hex key is not read as a label.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-4" aria-labelledby="v0-6-4-t">
+    <div><h2 id="v0-6-4-t">0.6.4</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>0.6.3 was tagged but never released (an install message set a failing exit status on Linux); its changes ship here.</li>
+      <li>Keychain: a refused read of the vault key (you clicked Deny, or the Keychain is locked, as over SSH) is now remembered until <code>cloakroom serve</code> restarts or you run <code>cloakroom doctor --retry-key</code>, so macOS asks once instead of on every call. You see one message saying your own rules are off and how to turn them back on (built-in checks keep running). Installs and upgrades on a Mac now say in advance to click Always Allow.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-2" aria-labelledby="v0-6-2-t">
+    <div><h2 id="v0-6-2-t">0.6.2</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Fewer false alarms: Cloakroom now leaves alone harmless text it used to mask in code and config. That covers package versions (<code>minipass-flush: ^1.0.5</code>), short numbers on code constants whose name has no secret word in it (<code>SYS_FUTEX_WAIT = 5323</code>), GPG key ids, translation and UI strings under message or label keys (<code>"incorrectPassword": "Wrong user name or password"</code>), variable names under a password key (<code>password: req.body.password</code>), AWS's documentation account and key ids, XAML resource names and ChangeLog file entries. On the CredData public-code set false alarms drop from 3,903 to 3,457 with the same 9,353 real secrets caught; holdout leaks, the 200 safe samples (20 false alarms) and the public datasets are unchanged. Levers and numbers: <code>bench/false-alarms-0.6.2/levers.md</code>.</li>
+      <li><code>cloakroom report</code> keeps the folder class when your home folder's name is masked.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-1" aria-labelledby="v0-6-1-t">
+    <div><h2 id="v0-6-1-t">0.6.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Signed placeholders: each placeholder now ends in a short tag only your machine can make (<code>PII_EMAIL_1_k7q2ab</code>). Cloakroom restores a real value only for a placeholder it issued in this session. A guessed number, a wrong tag or a placeholder from another session stays as text, Claude is told so, and the activity log counts a refused restore (no values). After three in one session you see one line: "cloakroom: 3 placeholder guesses refused this session". This closes the route where a planted file names <code>PII_SECRET_1</code> without ever seeing it.</li>
+      <li>Deliberate change on upgrade: placeholders from before this version (<code>PII_EMAIL_1</code>) are no longer restored. In a session you resume after upgrading, Claude is told the old placeholder wasn't restored and to ask you for the value again, and you see "cloakroom: left 1 placeholder from before 0.6.1 as text". The values that session already knew keep their numbers under signed placeholders. Files on disk are not touched.</li>
+      <li>File log: when Cloakroom puts real values into a file Claude writes (Write, Edit, MultiEdit, NotebookEdit or a local shell command), it records where they sit: path, position, a hash of the value and of the file, kind and placeholder, encrypted like the vault and never the value itself. Later output from that file (Read, cat, grep, git diff, a test echoing it) is masked again before detection runs, in the same session (same placeholder) and in new ones (a new placeholder), even where detection alone would miss a name. An entry ends when the file is deleted or no longer holds the value there. The log keeps at most 5,000 positions or 10 MB, oldest files first, and is searched only for files under the session's working folder and the file being read.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-6-0" aria-labelledby="v0-6-0-t">
+    <div><h2 id="v0-6-0-t">0.6.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Commit and push check: before <code>git commit</code> or <code>git push</code> runs from Claude, Cloakroom reads the staged change (with <code>-a</code>, paths or a <code>git add</code> in the same command, the working tree and new files too) or the commits no remote has yet. A key or password there (known values, your always-mask entries, encoded forms, the key rules; sample keys and <code>allow_secret_paths</code> excepted) holds the command like the egress hold: one line names the file and the placeholder or kind, and <code>cr: allow</code> lets it run once. Git errors, a change set over 4 MB or a check over two seconds let the command run as before.</li>
+      <li>Interpreter one-liners that can open a connection are network commands: <code>python -c</code>, <code>node -e</code>/<code>-p</code>, <code>ruby -e</code>, <code>perl -e</code>, <code>php -r</code> and <code>deno eval</code> when the code mentions a socket, http, urllib, requests, fetch, net or a URL, and <code>bash -c</code>/<code>sh -c</code> around a network command. Real values are not restored into them and known secrets in them are held.</li>
+      <li>Agent config files: a live token written into <code>.mcp.json</code>, <code>.claude/settings.json</code>, <code>.cursor/mcp.json</code> or <code>claude_desktop_config.json</code> inside a repo (and not git-ignored) is denied, with a note to use an environment reference such as <code>${GITHUB_TOKEN}</code>.</li>
+      <li>Fewer false denies from 0.5.2: <code>-&gt;</code>, <code>=&gt;</code> and <code>&gt;=</code> in a shell command are no longer read as a redirect, and an edit that keeps a key the file already holds is allowed (only a newly added key is denied).</li>
+      <li>Tamper-evident log: each line of the event log carries the SHA-256 of the line before it. New lines for <code>cr: pause</code> / <code>cr: resume</code>, <code>cr: allow</code>, <code>cr!</code>, fail-closed calls, dry runs and session start (version, mode, hooks). One file per month, kept <code>"log_months"</code> months (default 12), with a line when a month is deleted. Files from earlier versions are still read and never rewritten; the chain starts with the first new line.</li>
+      <li><code>cloakroom report [--since DATE] [--format csv|json] [--verify]</code>: counts per day and session by data kind and action, no values, no placeholder ids, paths reduced to extension and top folder, with a plain statement of what it covers and what it doesn't. <code>--verify</code> checks the chain and prints the head hash. The dashboard has an Export button for the same CSV.</li>
+      <li><code>cloakroom clean-history [--dry-run]</code>: finds keys and passwords in old Claude Code transcripts and the prompt history, counts them per project, and on your yes replaces them, keeping a backup you delete. The first run is always a dry run; files changed in the last 10 minutes (an open session) are skipped.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-5-2" aria-labelledby="v0-5-2-t">
+    <div><h2 id="v0-5-2-t">0.5.2</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>A key or password is no longer written into a file git would commit. When Write, Edit, MultiEdit, NotebookEdit or a local shell redirect (<code>&gt;</code>, <code>&gt;&gt;</code>, <code>tee</code>) would put one into a file that is in a git repo and not git-ignored, the call is denied and Claude is told to put the value in <code>.env</code> and read it from the environment. This covers values Cloakroom would restore from a placeholder and keys Claude types itself. Files outside a repo, ignored files and <code>.env*</code>, <code>.envrc</code>, <code>*.pem</code>, <code>*.key</code>, <code>*.p12</code>, <code>credentials*</code> files are written as before; personal data (names, emails, phone numbers) is not checked. Fixtures and docs with sample keys: list them in <code>"allow_secret_paths"</code>. If git can't answer within a second, the write goes through as before.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-5-1" aria-labelledby="v0-5-1-t">
+    <div><h2 id="v0-5-1-t">0.5.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Fix: a hex <code>CLOAKROOM_VAULT_KEY</code> (<code>openssl rand -hex 32</code>) is now accepted and a wrong-length key gets a clear error, instead of a vault write failing with ValueError. When an MCP result can't be checked, each image becomes a text block with the reason, in both <code>updatedToolOutput</code> and <code>updatedMCPToolOutput</code>.</li>
+      <li>Updates itself when the plugin updates: an install made by the plugin, uv or pipx that is older than the plugin's release is upgraded in the background, with the same extras, and the running service restarts on the new version. The old version keeps protecting until the new one is in place. A newer, dev or editable install is never touched; an older one installed another way (Homebrew, system pip, conda) gets the upgrade steps once, at the next session start. <code>/health</code> now reports the version.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-5-0" aria-labelledby="v0-5-0-t">
+    <div><h2 id="v0-5-0-t">0.5.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Egress hold: a shell command that would send a known secret off this machine (curl, wget, ssh, scp, rsync, nc, git push or remote with credentials, a literal token in an <code>Authorization</code> / <code>X-Api-Key</code> / <code>token=</code> header) is held. The reason names the placeholder or rule, never the value. Type <code>cr: allow</code>, then rerun the same command, to send it once.</li>
+      <li>Secrets Cloakroom has seen are also caught base64-encoded (standard or URL-safe, any padding), URL-encoded or JSON-escaped, in prompts, tool inputs and tool output.</li>
+      <li>MCP tools: screenshots and other images in an MCP tool's result are read by local OCR and passed on as masked text, like pictures read with Read; the pixels are not sent. Without OCR (no <code>ocr</code> extra, Intel Mac), or when OCR fails or finds no text, the image is held back with a one-line reason. <code>"allow_images": true</code> still lets pictures through with a warning. Claude gets the text, not the picture, and small text can be missed.</li>
+      <li>Fewer false alarms: filler placeholders (a key or ID that is one repeated character, or cut short with <code>...</code>), standard and spec numbers right after RFC, ISO, IEC, IEEE, ICAO, ECMA or PEP, and the default dates 1970-01-01 and 1900-01-01 are no longer masked. Holdout false alarms 26 to 22, leaks unchanged.</li>
+      <li>A failed model install now shows numbered steps in Claude's message (what happened, how to retry, the log, Intel Macs), like the installer's other failure messages.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-4-4" aria-labelledby="v0-4-4-t">
+    <div><h2 id="v0-4-4-t">0.4.4</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>macOS and Linux: the plugin installs Cloakroom on a machine with nothing on it, like Windows. When neither uv nor pipx is there it fetches uv (with curl, else wget) before trying a virtualenv, and uv brings its own Python 3.12, so no system Python or <code>python3-venv</code> is needed.</li>
+      <li>The uv fetch is pinned on every system: the uv 0.13.1 installer from astral.sh, run only when its SHA-256 matches the one in the plugin; on a mismatch it isn't run, the log says so, and the install falls back.</li>
+      <li>Every install route puts <code>~/.local/bin</code> on the PATH of new terminals (<code>uv tool update-shell</code>, <code>pipx ensurepath</code>, or the same profile line for the virtualenv route), and logs which files it changed.</li>
+      <li>When the install needs you, the plugin's message and <code>~/.cloakroom/bootstrap.log</code> give numbered steps for the cause (no curl or wget, offline, uv checksum mismatch, model download failed), each ending with restarting Claude Code. <code>bootstrap.sh --check</code> now also counts curl or wget as something to install with.</li>
+      <li>Intel Mac: rules-only protection, said plainly (PyTorch and ONNX Runtime have no Intel Mac builds); the install uses prebuilt wheels only there, so the rules-only program installs without a compiler.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-4-3" aria-labelledby="v0-4-3-t">
+    <div><h2 id="v0-4-3-t">0.4.3</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Windows: the plugin installs Cloakroom on a machine with nothing on it. When neither uv nor pipx is there, it fetches uv first, and every install route puts <code>cloakroom</code> in <code>%USERPROFILE%\.local\bin</code> and adds that folder to your user PATH, so <code>cloakroom</code> works in a new terminal.</li>
+      <li>Windows: the plugin's install adds the Microsoft Visual C++ runtime (the <code>msvc-runtime</code> package), and Cloakroom finds it before the model libraries load, so a machine without it works, no admin rights needed. If it is still missing, <code>cloakroom doctor</code> says so in one line instead of printing a traceback, and the installer no longer reports full protection when the model can't load.</li>
+      <li>The plugin's installs through uv use Python 3.12 on every system (a newer Python had no wheels for the model runtime).</li>
+      <li>macOS and Linux: when the plugin installs into its own virtual environment, it links <code>~/.local/bin/cloakroom</code>, so the command is found like the other routes.</li>
+      <li><code>scripts/release_check.sh</code> runs every pre-publish check in order (versions, generated hooks, polyglot, tests, live test, bare-venv suite) and stops at the first failure; <code>--quick</code> skips the last two.</li>
+      <li>A damaged <code>~/.cloakroom/rules.bin</code> no longer crashes every command and hook: your rules are skipped with one warning (as with a locked Keychain) and masking runs on the built-in rules.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-4-2" aria-labelledby="v0-4-2-t">
+    <div><h2 id="v0-4-2-t">0.4.2</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Windows hooks start <code>powershell</code> with the same line as 0.2.3, the form the Claude plugin directory accepts (0.4.0 and 0.4.1 were held back by its launcher check). No behaviour change; Python code is the same as 0.4.1.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-4-1" aria-labelledby="v0-4-1-t">
+    <div><h2 id="v0-4-1-t">0.4.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Masking: when one model span swallows several rule findings, the rule labels are kept, so <code>Priya Raman 415-820-4471 SSN 529-31-8846</code> masks as person, phone, "SSN", SSN instead of one long span. A model finding on the same span as a rule finding is judged by the rule's kind, so fictional 555-01xx numbers stay unmasked. The "Loading weights" progress bar no longer prints.</li>
+      <li>Locked Keychain (for example over SSH): no crash. User rules are skipped with one warning, Cloakroom never mints a new vault.key when the OS secure store refuses access, and <code>cloakroom doctor</code> shows the real error.</li>
+      <li>Windows hooks start <code>pwsh</code> or <code>powershell</code> by name (whichever runs the hook) instead of computing the program path.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-4-0" aria-labelledby="v0-4-0-t">
+    <div><h2 id="v0-4-0-t">0.4.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Scanned PDFs and photos are now read and masked instead of held back: with the new optional <code>ocr</code> extra (<code>cloakroom[ocr]</code>: RapidOCR on ONNX Runtime, pdfium to render pages; models inside the wheel, no system programs, no network), pages without a text layer and png/jpg pictures read with Read are OCR'd locally and the text is masked like any file. Mixed PDFs keep their text layer for typed pages. In OCR text, any run of 10+ digits is masked as an account number, since OCR drops or adds spaces inside numbers. Up to 20 pages and 30 seconds per Read (<code>ocr_max_pages</code>, <code>ocr_timeout</code>; <code>"ocr": false</code> turns it off); the hook log notes <code>ocr pages=N ms=M</code>.</li>
+      <li>Held back as before: encrypted PDFs, unsupported pictures, notebook figures, and any OCR failure or timeout. Without the extra, behaviour is exactly 0.3.0.</li>
+      <li>The plugin's first-start install adds the <code>ocr</code> extra to stage 2 (about 100 MB more); if it fails to install, stage 2 is retried without it, so OCR never blocks the model.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-3-0" aria-labelledby="v0-3-0-t">
+    <div><h2 id="v0-3-0-t">0.3.0</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Fewer false alarms on code and config: Cloakroom now leaves alone values that say they were scrubbed (<code>login_and_password_removed</code>, <code>REDACTED_TOKEN</code>), template values (<code>$t(label)</code>, <code>{{ var }}</code>, <code>${var}</code>), and variable names under a secret key that end in the secret word (<code>token: opts.AccessToken</code>, <code>secret = "NATS_SECRET"</code>). Literal values, quoted values and anything with digits are still masked, and the benchmark secrets caught before are still caught. Details: <code>bench/precision-2026-10/levers.md</code>.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-2-4" aria-labelledby="v0-2-4-t">
+    <div><h2 id="v0-2-4-t">0.2.4</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>PDFs that Claude reads with its Read tool now arrive as masked text: Cloakroom extracts the text locally (pypdf, pure Python, now a core dependency), normalises it and masks it like any other file. Before, the PDF went to the model unchecked as a document. Pictures, scanned or encrypted or damaged PDFs, notebook figures and unknown Read types are held back with a note (scans: run <code>pdftotext file -</code>, whose output is masked); <code>"allow_images": true</code> lets pictures through with a warning. Not covered: pictures returned by MCP and other non-Read tools (see LIMITS).</li>
+      <li>Full mode: a model span that started at a key name or on <code>=</code> (<code>STRIPE_KEY=sk_...</code>) is trimmed to the value, so the key name is no longer dropped on write-back. Credential pairs, URLs and base64 padding stay whole.</li>
+      <li>A crash while checking a non-text read now holds the read back instead of letting it through.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-2-3" aria-labelledby="v0-2-3-t">
+    <div><h2 id="v0-2-3-t">0.2.3</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>The plugin's hooks now run fixed scripts inside the plugin (<code>scripts/hook.sh</code>, <code>scripts/hook.ps1</code>) instead of long inline commands, so the Claude plugin directory can read what each hook runs. No behaviour change: the same lookup, the same messages when Cloakroom isn't installed yet, the same first-start install and 10-minute retry. The hooks no longer ask uv for its tool folder; they look in <code>~/.local/bin</code>, where uv and pipx put the program by default (a custom <code>UV_TOOL_BIN_DIR</code> needs <code>cloakroom</code> on your PATH).</li>
+      <li><code>cloakroom --version</code> prints the installed version.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-2-2" aria-labelledby="v0-2-2-t">
+    <div><h2 id="v0-2-2-t">0.2.2</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Linux and other CPU-only machines with 8 GB: the first-start CPU model build no longer runs out of memory (it skips the opt-in int8 copy), and a build that is cut short can no longer leave a half model behind. In 0.2.1 such a machine kept withholding tool output because the half-built model failed to load. Cloakroom now uses the CPU model only when its tokenizer is there too.</li>
+      <li>Ubuntu/Debian without <code>python3-venv</code> (the default install): the first-start installer says so and how to fix it (<code>sudo apt install python3-venv</code>, or install uv) instead of a bare "install failed".</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-2-1" aria-labelledby="v0-2-1-t">
+    <div><h2 id="v0-2-1-t">0.2.1</h2></div>
+    <div class="release-body">
+    <ul>
+      <li>Windows with Git Bash: the hooks now find Cloakroom where the installer puts it (<code>venv\Scripts\cloakroom.exe</code>) and start the PowerShell installer. In 0.2.0 they reported "not installed" even after the install, so every tool call stayed blocked for Windows users who have Git (Claude Code runs hooks in Git Bash when it is there).</li>
+      <li>The first-start install note also appears on your first prompt of the session: Claude Code can show only one plugin's start-up message, so ours could be hidden behind another plugin's.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-2-0" aria-labelledby="v0-2-0-t">
+    <div><h2 id="v0-2-0-t">0.2.0</h2></div>
+    <div class="release-body">
+    <h3>Install</h3>
+    <ul>
+      <li>The plugin installs Cloakroom itself on first start: rules-only protection within seconds, the model in the background, then full protection switches on by itself. It uses uv, else pipx, else a private virtualenv in <code>~/.cloakroom</code> (Python 3.10+), and builds the fast CPU model on machines without an Apple Silicon or NVIDIA GPU. A failed install is reported and retried after 10 minutes. <code>cloakroom export-onnx --if-no-gpu</code> skips on a GPU. The service starts as soon as the install finishes, so the first prompt doesn't wait for the model to load.</li>
+      <li><code>cloakroom doctor</code> looks for the program where the plugin does (PATH, uv's tool folder, ~/.local/bin, ~/.cloakroom/venv) instead of warning when it isn't on PATH.</li>
+    </ul>
+    <h3>Dashboard and learning</h3>
+    <ul>
+      <li><code>cloakroom dashboard</code>: a local page (127.0.0.1, one-time sign-in link) with every alert, the kinds found and the check time. Real values show only when you click Reveal.</li>
+      <li>Label alerts correct, false alarm or missed. A false alarm suggests a "never mask" rule, a miss an "always mask" rule; you approve, dismiss or undo each one.</li>
+      <li>Learn quietly (after 10 decisions): new rules apply by themselves only after a replay test on your past labels and a set of sample secrets. Rules for keys, passwords, cards and IDs always wait for you.</li>
+      <li>Value-free activity log; labels and rules are encrypted like the vault.</li>
+    </ul>
+    <h3>Fewer blocked prompts</h3>
+    <ul>
+      <li>A blocked prompt now says how to get past it: <code>cr!</code> at the start sends that prompt as it is, <code>cr: pause 10m</code> pauses prompt checks, <code>cr: resume</code> ends the pause. Tool output stays masked throughout, and Claude can't change Cloakroom's settings.</li>
+      <li>Prompts holding only names go through (a name next to an email, phone, key or ID still blocks).</li>
+      <li>Plain dates are no longer masked: only birth / death / age dates and dates in someone's record (<code>"mask_all_dates": true</code> brings back the old behaviour).</li>
+      <li>Your own login name in a home-folder path is no longer masked (<code>"mask_own_username": true</code> to change it); other usernames are labelled USERNAME instead of ACCOUNT.</li>
+      <li>File listings pass as they are: your login and its group in <code>ls -l</code>'s owner column, link counts and the lower-case word <code>claude</code> (the command, the <code>.claude</code> folder) are not names, and a listing whose dates repeat is no longer withheld as encoded output.</li>
+    </ul>
+    <h3>Detection</h3>
+    <ul>
+      <li>Values under address keys, birth dates in ISO date-time and written forms, short passwords and PINs under their keys are caught.</li>
+      <li>SWIFT / FIX message field tags are no longer read as account numbers; job titles such as "Support Agent" are no longer read as names.</li>
+      <li>Model matches that ran across CSV rows are split back (rows no longer vanish from what Claude sees), and matches are widened to whole words.</li>
+      <li>Benchmarked on public datasets for the first time: TAB court rulings recall 0.95 / precision 0.81, Gretel finance documents 0.85 / 0.52 (<code>bench/public/RESULTS.md</code>).</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-1-7" aria-labelledby="v0-1-7-t">
+    <div><h2 id="v0-1-7-t">0.1.7</h2>
+    <p>not released on its own; included in 0.2.0</p></div>
+    <div class="release-body">
+    <ul>
+      <li>The plugin page's install hint installs a model (<code>cloakroom[model,torch]</code>; <code>[model]</code> alone has no model file).</li>
+      <li>plugin.json gains author, homepage and repository.</li>
+      <li>CSV rows no longer merge in masked output; dates are no longer cut mid-word.</li>
+    </ul>
+    </div>
+  </article>
+  <article class="release" id="v0-1-0-0-1-6" aria-labelledby="v0-1-0-0-1-6-t">
+    <div><h2 id="v0-1-0-0-1-6-t">0.1.0 - 0.1.6</h2></div>
+    <div class="release-body">
+    <p>First public releases: rules plus a local detection model, encrypted vault, restore for local tools, encoded-dump checks, fail-closed hooks for bash and PowerShell, <code>cloakroom doctor</code>. See the git history for details.</p>
+    </div>
+  </article>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Made by <a href="https://shanjeevrajendran.github.io/">Shanjeev Rajendran</a>.</p>
+  <nav aria-label="Project links">
+    <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+    <a href="https://pypi.org/project/cloakroom/">PyPI</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/docs-LIMITS.md">Known limits</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/LICENSE">Apache-2.0</a>
+  </nav>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

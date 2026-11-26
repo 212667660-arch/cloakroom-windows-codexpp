@@ -1,0 +1,69 @@
+name: test
+# Free Actions minutes are limited on a private repo (Windows counts 2x, macOS 10x): pushes to main run Linux
+# only; a manual run tests the one OS picked in its `os` input (default Windows); pull requests get every OS.
+# The model-backed jobs (full, onnx) run on pull requests only.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: "OS for a manual run of the rules job (one runner; macOS minutes count 10x)"
+        type: choice
+        options: [windows-latest, ubuntu-latest, macos-latest]
+        default: windows-latest
+jobs:
+  rules:
+    # Rules mode, hooks, vault encryption and shell safeguards on every OS Claude Code supports.
+    strategy:
+      fail-fast: false
+      matrix:
+        # push: Linux only; manual run: the one OS picked in the `os` input; pull request: all three
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.os) || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: pip install -e . pytest
+      - run: pytest -q tests
+      - run: cloakroom doctor
+        env: {CLOAKROOM_MODE: rules}
+        continue-on-error: true   # headless runners have no OS secure store; doctor reports the key-file fallback
+      - run: python bench/gen_corpus.py > bench/corpus.jsonl && python bench/run_bench.py cloakroom_rules
+      - name: hook command works in bash, PowerShell 5.1 and 7, with and without cloakroom
+        run: python scripts/check_polyglot.py
+  full:
+    # Model-backed mode on CPU (Linux and Windows), checks the benchmark's zero-leak result holds off Apple silicon.
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[torch]" --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python bench/run_bench.py cloakroom_full
+        env: {CLOAKROOM_BACKEND: torch}
+  onnx:
+    # ONNX Runtime backend (int8) on CPU: export once with torch, then check parity and the zero-leak result.
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -e ".[model,torch]" onnx pytest --extra-index-url https://download.pytorch.org/whl/cpu
+      - run: python scripts/export_onnx.py
+      - run: pytest -q tests/test_onnx_backend.py
+      - run: python bench/run_bench.py cloakroom_full
+        env: {CLOAKROOM_BACKEND: onnx}

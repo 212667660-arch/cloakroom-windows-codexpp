@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Cloakroom works</title>
+<meta name="description" content="How Cloakroom finds values, swaps them for placeholders, keeps them in an encrypted vault and puts them back on your machine; the two modes and the model backends.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0f1f10">
+<link rel="canonical" href="https://cloakroom.sh/how-it-works.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Cloakroom">
+<meta property="og:title" content="How Cloakroom works">
+<meta property="og:description" content="How Cloakroom finds values, swaps them for placeholders, keeps them in an encrypted vault and puts them back on your machine; the two modes and the model backends.">
+<meta property="og:url" content="https://cloakroom.sh/how-it-works.html">
+<meta property="og:image" content="https://cloakroom.sh/img/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='9' fill='%230d1117'/%3E%3Cg fill='%2356d364' stroke='%2356d364' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round' transform='translate(4 4) scale(.82)'%3E%3Cpath d='M4 6H40V16A6 6 0 0 0 40 28V38H4V28A6 6 0 0 0 4 16Z'/%3E%3Cpath d='M14 22H30' stroke='%230d1117' stroke-dasharray='3 3'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700&family=Figtree:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <a class="brand" href="./" aria-label="Cloakroom, home">
+    <svg viewBox="0 0 44 44" width="28" height="28" aria-hidden="true"><g fill="#c6f19d" stroke="#c6f19d" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M4 6H40V16A6 6 0 0 0 40 28V38H4V28A6 6 0 0 0 4 16Z"/><path d="M14 22H30" stroke="#0f1f10" stroke-dasharray="3 3"/></g></svg>
+    <span>Cloakroom</span>
+  </a>
+  <nav class="site" aria-label="Site">
+    <a href="install.html">Install</a>
+    <a href="commands.html">Commands</a>
+    <a href="how-it-works.html" aria-current="page">How it works</a>
+    <a href="security.html">Security</a>
+    <a href="settings.html">Settings</a>
+    <a href="releases.html">Releases</a>
+    <a href="writing.html">Writing</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+  </nav>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Site menu">
+      <a href="install.html">Install</a>
+      <a href="commands.html">Commands</a>
+      <a href="how-it-works.html" aria-current="page">How it works</a>
+      <a href="security.html">Security</a>
+      <a href="settings.html">Settings</a>
+      <a href="releases.html">Releases</a>
+      <a href="writing.html">Writing</a>
+      <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+    </nav>
+  </details>
+</header>
+
+<main id="main">
+
+<section class="hero page-hero page-hero--short container" aria-labelledby="page-title">
+  <h1 id="page-title">How it works</h1>
+  <p class="lead">Cloakroom checks what goes to the AI and swaps real values for placeholders.</p>
+  <p class="hero-more">What it stops beyond hiding values: <a href="security.html#stops">Security</a></p>
+</section>
+
+<section class="sec container" id="trip" aria-labelledby="trip-title">
+  <h2 id="trip-title">In short</h2>
+  <div class="sec-body">
+    <p>Every time the AI reads a file, runs a command or uses an add-on, Cloakroom checks what goes to the AI and swaps real values for placeholders. When the AI writes or runs something that holds a placeholder, Cloakroom puts the real value back on your machine. Commands that would send a secret off your machine, or move money, wait for your OK, and so does a hook or MCP server the agent adds to its own settings. The agent can’t approve a call Cloakroom held or switch Cloakroom off (<a href="security.html#stops">what it stops</a>).</p>
+    <p>Words used below: hooks are small checks the agent runs before and after each action (a “tool call”). MCP tools are add-ons that give the agent extra abilities, such as a browser. OCR reads text out of pictures. The vault is an encrypted file on your machine that holds the real values for one session.</p>
+<pre class="cmd diagram" aria-label="Diagram: a file read goes through Cloakroom, the model sees placeholders, and the real value is put back in the file on disk"><code>  Claude Code reads a file or runs a tool
+        |   "Nadia Petrov called about..."    sk_live_51Hx9Q...
+        v
+  +--------------------------------------------+
+  | Cloakroom  (on your machine)               |
+  |   rules + local model  ->  find the values |
+  |   encrypted vault      ->  remember them   |
+  +--------------------------------------------+
+        |   "PII_PERSON_1 called about..."    PII_SECRET_1
+        v
+  the model works with placeholders only
+        |   Write reply.md: "Hi PII_PERSON_1,"
+        v
+  Cloakroom puts the real value back, locally
+        |
+        v
+  reply.md on your disk: "Hi Nadia Petrov,"</code></pre>
+  </div>
+</section>
+
+<section class="sec container" id="modes" aria-labelledby="modes-title">
+  <h2 id="modes-title">The two modes</h2>
+  <div class="sec-body">
+    <dl class="defs defs--2">
+      <div><dt>Full (the default)</dt><dd>Runs pattern rules and an AI model on your machine (PII-Tracer). It catches keys, passwords, card numbers, government IDs, and also names, addresses and other personal details written as plain text.</dd></div>
+      <div><dt>Rules</dt><dd>Runs the pattern rules only. It still catches keys with a known shape (AWS, GitHub, Stripe, Slack, OpenAI, Google, JWT login tokens, private keys), numbers with a built-in check digit (cards, IBANs, SSNs) and emails or names next to an obvious label, but it misses most personal data in ordinary sentences. Use it when you can’t install the model, or when you only care about secrets.</dd></div>
+    </dl>
+    <p>Set the mode for everything in <code>~/.cloakroom/config.json</code>, or for one shell with <code>CLOAKROOM_MODE=rules</code>, or for one command with <code>--mode rules</code>.</p>
+<pre class="cmd"><code>{ "mode": "rules" }</code></pre>
+    <h3>Backends (full mode only)</h3>
+    <p><code>CLOAKROOM_BACKEND</code> picks how the model runs. The default, <code>auto</code>, uses PyTorch when there’s a GPU (Apple Silicon or an NVIDIA card with CUDA), otherwise the ONNX export if you’ve made one, otherwise PyTorch on the CPU. ONNX is a model format that runs fast on a plain CPU.</p>
+    <ul class="plain">
+      <li><code>cloakroom export-onnx</code> writes the CPU model under <code>~/.cloakroom/onnx/</code>. It needs PyTorch once and takes a few minutes (about 4 on a 2-core cloud machine).</li>
+      <li><code>CLOAKROOM_ONNX=int8</code> uses a smaller, lower-precision export: a little faster, a few more false alarms.</li>
+      <li><code>CLOAKROOM_BACKEND=torch</code> or <code>onnx</code> forces one.</li>
+    </ul>
+    <p><code>cloakroom doctor</code> prints the backend in use and how long one check takes.</p>
+  </div>
+</section>
+
+<section class="sec container" id="steps" aria-labelledby="steps-title">
+  <h2 id="steps-title">Each step</h2>
+  <div class="qa">
+    <h3>Hide</h3>
+    <p>A hook checks what goes into each tool and what comes back out. It runs pattern rules for secrets with known shapes, numbers with a check digit, rules that read the words around a value, and the PII-Tracer model for names, addresses and other personal data in sentences. A prompt with sensitive data is blocked instead, since a prompt can’t be rewritten. A value found once is masked everywhere it repeats.</p>
+    <h3>Filter</h3>
+    <p>A known-safe filter leaves harmless look-alikes alone, such as documented examples: published test cards and keys, IDs from test (sandbox) accounts, reserved domains like <code>example.com</code>, bot and role mailboxes (<code>noreply@</code>, <code>support@</code>), your own machine’s address (<code>127.0.0.1</code>), UUIDs and hashes, text that already hides a value (<code>[REDACTED]</code>, <code>***</code>), filler placeholders (<code>AC000…</code>, <code>sk-...</code>), standard numbers after RFC / ISO / ICAO / IEEE / PEP, and default dates (1970-01-01, 1900-01-01).</p>
+    <h3>Pictures</h3>
+    <p>PDFs become their text. Scans, pictures the agent opens and images in add-on tool results are read on your machine (OCR, the <code>ocr</code> extra), and only the masked text goes to the agent. Without the extra they are held back.</p>
+    <h3>Put back (restore)</h3>
+    <p>Values go into the vault. It is locked with AES-GCM, a standard encryption method, and its key sits in your system’s password store (Keychain on a Mac). When the agent writes a file or runs a command with a placeholder, the real value is put back locally. The AI never sees it.</p>
+    <h3>Placeholders that can’t be guessed</h3>
+    <p>Each placeholder ends in a short tag signed with a key from the vault, so it can’t be guessed. A value comes back only when the tag checks out and the placeholder is in this session’s vault. Anything else in placeholder shape stays as text. Three refused guesses in one session show you one line.</p>
+    <h3>Files the agent wrote stay masked</h3>
+    <p>When real values are put back into a file, the hook records, for each file, its path, a fingerprint of its contents (SHA-256), its size and time. For each value it records where in the file it sits, a fingerprint of the value, its kind and its placeholder. The log (<code>~/.cloakroom/filelog.bin</code>) is encrypted like the vault and holds no values: they are read back from the file when needed.</p>
+    <h3>Holds the agent can’t lift</h3>
+    <p><code>cloakroom allow</code>, <code>allow-host</code> and <code>uninstall</code> refuse to run in an agent’s shell, and a shell command that runs them is denied. Removing Cloakroom is held. A hook or MCP server written into an agent’s config waits until you type <code>cr: allow</code>; the message names the file, the line and the command. Cloakroom reads the command’s text, so an agent that builds the name at run time is stopped only by its own sandbox, if it runs in one.</p>
+    <h3>Encoded dumps and secrets</h3>
+    <p><code>od</code>, <code>xxd</code>, <code>base64</code> and spaced-out output are turned back into text and checked; a hit holds the output back (it isn’t passed on). Each secret Cloakroom has already seen this session is also looked for in its encoded forms (base64, URL-encoded and JSON-escaped), and as an MD5, SHA-1 or SHA-256 hash, as hex, and reversed.</p>
+  </div>
+</section>
+
+<section class="sec container" id="agents" aria-labelledby="agents-title">
+  <h2 id="agents-title">Other coding agents</h2>
+  <div class="sec-body">
+    <p>Codex and Gemini CLI can’t swap a tool’s output for a masked copy, so Cloakroom blocks the original and the AI reads the masked text in the block message. Cursor can’t swap output either, so Cloakroom changes the input instead: a file read goes to a masked copy of the file, and a shell command runs inside Cloakroom, which prints only masked output.</p>
+    <dl class="defs defs--2">
+      <div><dt>Codex</dt><dd><code>cloakroom hook &lt;event&gt; --agent codex</code> reads Codex’s hook input and turns the answer into Codex’s. Codex’s file edits (<code>apply_patch</code>) are restored and checked like Write. <code>cloakroom install codex</code> writes the four hooks into <code>~/.codex/hooks.json</code>.</dd></div>
+      <div><dt>Gemini CLI</dt><dd>Gemini CLI uses its own tool names with Claude Code’s argument names, so <code>--agent gemini</code> first renames the tool. Gemini lets a call through when a hook times out, so with the model not loaded yet the hook doesn’t wait: it checks with the rules inside the hook itself. <code>cloakroom install gemini</code> writes these hooks as an extension of its own.</dd></div>
+      <div><dt>Cursor</dt><dd>Cursor’s agent sends its own tool names (Shell, Read, Write) with its own events, so <code>--agent cursor</code> first maps them. A read is redirected to a masked copy kept in Cloakroom’s home; a command is wrapped in <code>cloakroom cursor-run</code>, which runs it and masks what it prints; add-on (MCP) output is replaced with a masked copy. A write that carries a placeholder is refused, because Cursor ignores a hook’s rewritten input there, and the agent is told to write through the shell. Cursor’s Grep tool is refused when it would show file contents.</dd></div>
+    </dl>
+    <p>For tools that let you set their API address, such as Claude Code, Codex CLI and Gemini CLI, <code>cloakroom proxy</code> runs a small server on your own machine. Point the tool at it and every request is masked before it goes to the AI company; replies stream back unchanged. It is off until you start it, and works on Mac, Linux and Windows.</p>
+    <p>What it protects against, and what it doesn’t: <a href="security.html">Security</a>. Every detail: <a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/docs-HOW-IT-WORKS.md">docs-HOW-IT-WORKS.md</a>.</p>
+  </div>
+</section>
+
+<section class="sec container" id="more" aria-labelledby="more-title">
+  <h2 id="more-title">Keep reading</h2>
+  <div class="sec-body"><div class="feats">
+  <article class="feat">
+    <h3><a href="commands.html">Every command</a></h3>
+    <p>What each <code>cloakroom</code> command does, when to run it and the release it first appeared in.</p>
+  </article>
+  <article class="feat">
+    <h3><a href="writing.html">Writing</a></h3>
+    <p>The write-up and what Cloakroom would and wouldn’t have done in October’s incidents.</p>
+  </article>
+  </div></div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <p>Made by <a href="https://shanjeevrajendran.github.io/">Shanjeev Rajendran</a>.</p>
+  <nav aria-label="Project links">
+    <a href="https://github.com/shanjeevrajendran/cloakroom">GitHub</a>
+    <a href="https://pypi.org/project/cloakroom/">PyPI</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/docs-LIMITS.md">Known limits</a>
+    <a href="https://github.com/shanjeevrajendran/cloakroom/blob/main/LICENSE">Apache-2.0</a>
+  </nav>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
