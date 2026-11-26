@@ -37,7 +37,7 @@ New-Item -ItemType Directory -Force -Path $workspace | Out-Null
     -NoPersistPath
 if ($LASTEXITCODE -ne 0) { throw "Isolated installation failed." }
 
-$secret = "ghp_" + "Z3kQ9mLp2Rt7Vw4Xy8Bc1Df5Gh6Jk0LmPqAa"
+$secret = "ghp_" + "Z3kQ9mLp2Rt7Vw4Xy8Bc1Df5Gh6Jk0LmPqAa"  # pragma: allowlist secret
 $email = "o.vashti@quillmere.net"
 Set-Content -LiteralPath (Join-Path $workspace "secret.txt") -Encoding utf8 -NoNewline @"
 TEST_API_KEY=$secret
@@ -92,7 +92,7 @@ supports_websockets = false
     try {
         $env:CODEX_HOME = $codexHome
         $env:CLOAKROOM_HOME = $cloakroomHome
-        $env:CLOAKROOM_VAULT_KEY = [Convert]::ToBase64String([byte[]](1..32))
+        $env:CLOAKROOM_VAULT_KEY = [Convert]::ToBase64String([byte[]](1..32))  # pragma: allowlist secret
         $env:LOCAL_TEST_API_KEY = "local-test-only"
         $env:PATH = "$hookBin;$env:PATH"
         $codexOutput = & codex exec `
