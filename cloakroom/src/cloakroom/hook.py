@@ -680,7 +680,17 @@ def _shell_writes(command: str, cwd: str, paths: list[str]) -> bool:
     return False
 
 
-def _config_hold(tool: str, args: dict, cwd: str) -> dict | None:
+def _uses_powershell(data: dict, tool: str, args: dict) -> bool:
+    """Codex reports its default Windows shell as Bash; classify it with PowerShell unless a shell is explicit."""
+    if tool == "PowerShell":
+        return True
+    if tool != "Bash" or os.name != "nt" or data.get("_cloakroom_agent") != "codex":
+        return False
+    shell = str(args.get("shell") or "").lower()
+    return not shell or ("bash" not in shell and "wsl" not in shell and "cmd.exe" not in shell)
+
+
+def _config_hold(tool: str, args: dict, cwd: str, powershell: bool = False) -> dict | None:
     """Hold a call that plants or changes a command (a hook, an MCP server) in an agent's config file, or drops
     Cloakroom's own entry there; a shell command that writes such a file is held as it is. cr: allow lets it run once.
     Config that adds no command, and reading config, go through."""
@@ -688,7 +698,7 @@ def _config_hold(tool: str, args: dict, cwd: str) -> dict | None:
     why = []
     if tool in SHELL_TOOLS:
         cmd = str(args.get("command", ""))
-        paths = [p for p in _command_paths(cmd, cwd, tool == "PowerShell") if _agent_config(p)]
+        paths = [p for p in _command_paths(cmd, cwd, powershell) if _agent_config(p)]
         if paths and _shell_writes(cmd, cwd, paths):
             why = [f"it changes {', '.join(paths)}, agent config whose hooks and MCP servers run commands"]
         key = cmd
@@ -933,7 +943,7 @@ def on_pre(data: dict) -> dict | None:
         done, early = _cursor_pre(data)
         if done:
             return early
-    hosts, key = _outbound(tool, args, cwd, tool == "PowerShell")
+    hosts, key = _outbound(tool, args, cwd, _uses_powershell(data, tool, args))
     if hosts:
         _EXTRA["dest"] = hosts
     out = (_site_hold(hosts, key, tool, args, session, cwd) if hosts else None) or _on_pre(data)
@@ -1014,25 +1024,26 @@ def _self_deny(tool: str, args: dict, cwd: str) -> dict | None:
 def _pre_holds(data: dict, tool: str, args: dict, cwd: str, session: str, vault: Vault) -> dict | None:
     """The holds before any restore: agent config, then for shell commands secrets leaving, git, long-running
     (Codex) and the file pre-read; money for any tool. The first hold, or None."""
+    powershell = _uses_powershell(data, tool, args)
     if tool in SHELL_TOOLS or tool in WRITE_TOOLS:
-        held = _config_hold(tool, args, cwd)
+        held = _config_hold(tool, args, cwd, powershell)
         if held:  # a literal token in it is denied first: that message names the fix
             token = _commit_check(tool, args, args, cwd, vault) if tool in WRITE_TOOLS else None
             return token if token and token is not _DRY_DENY else held
 
     money_why = money.reason(tool, args, SHELL_TOOLS, config.load())
     if tool in SHELL_TOOLS:
-        held = _egress_hold(args.get("command", ""), session, vault, tool == "PowerShell", money_why)
+        held = _egress_hold(args.get("command", ""), session, vault, powershell, money_why)
         if held:
             return held
-        held = _git_hold(args.get("command", ""), cwd, vault, tool == "PowerShell")
+        held = _git_hold(args.get("command", ""), cwd, vault, powershell)
         if held:
             return held
         if data.get("_cloakroom_agent") == "codex" and config.load().get("codex_hold_long_running"):
             held = _long_hold(args.get("command", ""))
             if held:
                 return held
-        _prime(args.get("command", ""), cwd, session, powershell=tool == "PowerShell")
+        _prime(args.get("command", ""), cwd, session, powershell=powershell)
     elif money_why:
         held = _money_hold(tool + "\0" + json.dumps(args, sort_keys=True), money_why)
         if held:
@@ -1042,7 +1053,7 @@ def _pre_holds(data: dict, tool: str, args: dict, cwd: str, session: str, vault:
 
 def _restore_shell(data: dict, tool: str, args: dict, cwd: str, session: str, vault: Vault) -> dict | None:
     """A local shell command with placeholders: real values back in, unless it can send data off this machine."""
-    ps = tool == "PowerShell"
+    ps = _uses_powershell(data, tool, args)
     cmd = args.get("command", "")
     kind = shell.classify(cmd, powershell=ps)
     if kind == "network" or "<<" in cmd or "@'" in cmd or '@"' in cmd:

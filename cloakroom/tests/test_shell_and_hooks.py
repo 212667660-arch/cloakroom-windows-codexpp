@@ -205,6 +205,12 @@ def test_restore_powershell_quoting():
         assert expect in out, (template, out)
 
 
+def test_restore_powershell_placeholder_after_newline_escape():
+    vals = {"PII_SECRET_1": "first", "PII_EMAIL_1": "second@example.org"}
+    out, unknown = shell.restore('Set-Content f "PII_SECRET_1`nPII_EMAIL_1"', vals.get, powershell=True)
+    assert "PII_" not in out and not unknown
+
+
 def test_powershell_tool_restores_local_and_asks_network(monkeypatch, capsys):
     run_hook("post", {"session_id": "p", "tool_name": "PowerShell", "tool_response": {"output": "mail jo.smith@fernhill.co"}},
              monkeypatch, capsys)

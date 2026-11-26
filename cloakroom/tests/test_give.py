@@ -101,7 +101,8 @@ def test_codex_restores_it(project, monkeypatch, capsys):
     out = codex("pre", {"cwd": str(project), "tool_name": "Bash", "tool_use_id": "c1",
                         "tool_input": {"command": f"echo {ph} > key.txt"}}, monkeypatch, capsys)
     h = out["hookSpecificOutput"]
-    assert h["permissionDecision"] == "allow" and h["updatedInput"] == {"command": f"echo {VALUE} > key.txt"}
+    restored = f"echo '{VALUE}' > key.txt" if os.name == "nt" else f"echo {VALUE} > key.txt"
+    assert h["permissionDecision"] == "allow" and h["updatedInput"] == {"command": restored}
     patch = f"*** Begin Patch\n*** Add File: key.txt\n+{ph}\n*** End Patch\n"
     out = codex("pre", {"cwd": str(project), "tool_name": "apply_patch", "tool_use_id": "c2",
                         "tool_input": {"command": patch}}, monkeypatch, capsys)

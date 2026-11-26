@@ -47,9 +47,13 @@ those pieces to timestamped recovery folders.
 
 - Implemented: Windows `commandWindows` registration, backup, idempotent install,
   uninstall, rules/full mode selection, Codex++ management UI.
-- Verified locally: Windows command generation, fail-closed exit code, merge
-  with existing hooks, idempotent reinstall, backup and surgical uninstall.
-- Not yet verified: a real Direct-mode model round trip after trusting hooks.
+- Verified locally: Chinese/space path, fail-closed launcher, merge with existing
+  hooks, idempotent reinstall, backup, surgical uninstall, actual Codex model
+  request masking, and legal placeholder restoration.
+- Verified with a local Responses fixture: raw synthetic Secret/email absent
+  from all three model requests in the native Codex turn.
+- Still required: one live-account smoke test after you trust the installed
+  hook hashes.
 - Not yet complete for release: full model packaging, signed installer, complete
   end-to-end leakage suite, and every upstream Cloakroom edge case.
 

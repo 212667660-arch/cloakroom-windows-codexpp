@@ -2,12 +2,14 @@
 param(
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "CloakroomWindows"),
+    [string]$HookBin = (Join-Path $env:USERPROFILE ".local\bin"),
     [string]$CloakroomHome = $(if ($env:CLOAKROOM_HOME) { $env:CLOAKROOM_HOME } else { Join-Path $env:USERPROFILE ".cloakroom" }),
     [string]$CodexHome = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }),
     [string]$CodexPlusHome = (Join-Path $env:APPDATA "Codex++"),
     [switch]$WithModel,
     [switch]$SkipHooks,
-    [switch]$SkipExtension
+    [switch]$SkipExtension,
+    [switch]$NoPersistPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -59,16 +61,30 @@ $configTemp = "$configPath.installer-tmp"
 Move-Item -LiteralPath $configTemp -Destination $configPath -Force
 
 if (-not $SkipHooks) {
+    $hookBinFull = [System.IO.Path]::GetFullPath($HookBin)
     $oldCloakroomHome = $env:CLOAKROOM_HOME
     $oldCodexHome = $env:CODEX_HOME
+    $oldHookBin = $env:CLOAKROOM_HOOK_BIN
     try {
         $env:CLOAKROOM_HOME = $cloakroomHome
         $env:CODEX_HOME = [System.IO.Path]::GetFullPath($CodexHome)
+        $env:CLOAKROOM_HOOK_BIN = $hookBinFull
+        $env:PATH = "$($env:CLOAKROOM_HOOK_BIN);$env:PATH"
         & $cloakroomExe install codex
         if ($LASTEXITCODE -ne 0) { throw "Registering Codex hooks failed." }
     } finally {
         $env:CLOAKROOM_HOME = $oldCloakroomHome
         $env:CODEX_HOME = $oldCodexHome
+        $env:CLOAKROOM_HOOK_BIN = $oldHookBin
+    }
+
+    if (-not $NoPersistPath) {
+        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $pathParts = @($userPath -split ";" | Where-Object { $_ })
+        if ($pathParts -notcontains $hookBinFull) {
+            $joined = (@($hookBinFull) + $pathParts) -join ";"
+            [Environment]::SetEnvironmentVariable("Path", $joined, "User")
+        }
     }
 }
 

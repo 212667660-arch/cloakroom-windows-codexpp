@@ -21,6 +21,7 @@ LOCAL = {"cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", 
 LOCAL_SUB = {"git": {"status", "log", "diff", "show", "grep", "add", "commit", "blame", "checkout", "branch", "switch",
                      "restore", "stash", "rev-parse", "ls-files", "mv", "rm", "tag"}}
 _SEGMENT_SPLIT = re.compile(r"\|\||&&|[|;&\n]|\$\(|`")
+_PLACEHOLDER_AT = re.compile(r"PII_[A-Z]+_\d+(?:_[a-z2-7]{6})?(?![\w])")
 
 # PowerShell: cmdlets and aliases are case-insensitive.
 PS_NETWORK = {"invoke-webrequest", "iwr", "invoke-restmethod", "irm", "curl", "wget", "start-bitstransfer",
@@ -245,21 +246,23 @@ def restore(command: str, lookup, powershell: bool = False) -> tuple[str, list[s
     A command that writes git history keeps its placeholders: a real value in a commit message would be pushed."""
     if writes_history(command, powershell):
         return command, []
-    out, unknown, i, state = [], [], 0, ""
+    out, unknown, i, state, escaped_prev = [], [], 0, "", False
     escape = "`" if powershell else "\\"
     while i < len(command):
         c = command[i]
         if state != "'" and c == escape and i + 1 < len(command):
             out.append(command[i:i + 2])
             i += 2
+            escaped_prev = True
             continue
         if c in ("'", '"') and (state == "" or state == c):
             state = "" if state == c else c
             out.append(c)
             i += 1
+            escaped_prev = False
             continue
-        m = ANY_PLACEHOLDER.match(command, i)
-        if m and (i == 0 or not (command[i - 1].isalnum() or command[i - 1] == "_")):
+        m = _PLACEHOLDER_AT.match(command, i)
+        if m and (i == 0 or escaped_prev or not (command[i - 1].isalnum() or command[i - 1] == "_")):
             value = lookup(m.group())
             if value is None:
                 unknown.append(m.group())
@@ -267,9 +270,11 @@ def restore(command: str, lookup, powershell: bool = False) -> tuple[str, list[s
             else:
                 out.append(_quote_for(value, state, powershell))
             i = m.end()
+            escaped_prev = False
             continue
         out.append(c)
         i += 1
+        escaped_prev = False
     return "".join(out), unknown
 
 

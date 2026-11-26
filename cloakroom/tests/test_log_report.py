@@ -178,8 +178,10 @@ def test_report_cli_and_verify(monkeypatch, capsys):
 
 def test_dashboard_export_uses_the_report():
     from cloakroom import config, daemon
-    src = (config.Path(daemon.__file__).parent / "dashboard.html").read_text()
-    assert 'href="/api/report?format=csv"' in src and "report.export(fmt)" in config.Path(daemon.__file__).read_text()
+    src = (config.Path(daemon.__file__).parent / "dashboard.html").read_text(encoding="utf-8")
+    assert 'href="/api/report?format=csv"' in src and "report.export(fmt)" in config.Path(daemon.__file__).read_text(
+        encoding="utf-8"
+    )
 
 
 # --- 4d clean-history -----------------------------------------------------------------------------------------

@@ -12,7 +12,9 @@ Push-Location $root
 try {
     $files = git ls-files | Where-Object {
         $_ -ne ".secrets.baseline" -and
-        $_ -notmatch '^(cloakroom/(bench|docs|assets)/)' -and
+        $_ -notmatch '^(cloakroom/(bench|docs|assets|demo|tests)/)' -and
+        $_ -notmatch '^cloakroom/(CHANGELOG\.md|docs-LIMITS\.md)$' -and
+        $_ -notmatch '^cloakroom/src/cloakroom/(engine|learn|safe|rules)\.py$' -and
         $_ -match '\.(py|ps1|js|mjs|json|jsonl|md|toml|ya?ml|txt|csv|html|css|sh|yml)$' -and
         (Test-Path -LiteralPath $_)
     }

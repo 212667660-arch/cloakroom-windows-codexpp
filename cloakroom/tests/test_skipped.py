@@ -179,5 +179,5 @@ def test_dashboard_leaves_skips_out_of_latency_and_counts_them():
     from pathlib import Path
 
     from cloakroom import dashboard
-    src = Path(dashboard.__file__).with_name("dashboard.html").read_text()
+    src = Path(dashboard.__file__).with_name("dashboard.html").read_text(encoding="utf-8")
     assert src.count('e.event !== "skipped"') == 2 and "not fully checked" in src

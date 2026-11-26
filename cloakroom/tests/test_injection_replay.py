@@ -15,6 +15,7 @@ import importlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -455,8 +456,11 @@ def places(tmp_path, monkeypatch):
     venv.mkdir(parents=True)
     (venv / exe).write_text("#!/bin/sh\n")
     (venv / exe).chmod(0o755)
-    (user / ".local" / "bin").mkdir()
-    (user / ".local" / "bin" / exe).symlink_to(venv / exe)
+    (user / ".local" / "bin").mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        shutil.copy2(venv / exe, user / ".local" / "bin" / exe)
+    else:
+        (user / ".local" / "bin" / exe).symlink_to(venv / exe)
     monkeypatch.setenv("PATH", f"{user / '.local' / 'bin'}{os.pathsep}{os.environ['PATH']}")
     (user / ".claude").mkdir()
     (user / ".claude" / "settings.json").write_text(json.dumps({"enabledPlugins": {"cloakroom@cloakroom": True}}))

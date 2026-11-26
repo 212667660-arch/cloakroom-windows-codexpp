@@ -168,12 +168,23 @@ def test_bash_input_is_restored_with_allow(monkeypatch, capsys):
     out = codex("pre", {"tool_name": "Bash", "tool_use_id": "c5", "tool_input": {"command": f"grep {ph} notes.txt"}},
                 monkeypatch, capsys)
     h = out["hookSpecificOutput"]
-    assert h["permissionDecision"] == "allow" and h["updatedInput"] == {"command": f"grep {EMAIL} notes.txt"}
+    restored = f"grep '{EMAIL}' notes.txt" if os.name == "nt" else f"grep {EMAIL} notes.txt"
+    assert h["permissionDecision"] == "allow" and h["updatedInput"] == {"command": restored}
 
 
 def test_plain_bash_input_passes(monkeypatch, capsys):
     assert codex("pre", {"tool_name": "Bash", "tool_use_id": "c6", "tool_input": {"command": "ls -la"}},
                  monkeypatch, capsys) is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Codex defaults to PowerShell on Windows")
+def test_windows_powershell_write_with_a_placeholder_is_restored(monkeypatch, capsys):
+    ph = placeholder(monkeypatch, capsys)
+    out = codex("pre", {"tool_name": "Bash", "tool_use_id": "c6w",
+                        "tool_input": {"command": f'Set-Content -LiteralPath notes.txt -Value "{ph}"'}},
+                monkeypatch, capsys)
+    assert out["hookSpecificOutput"]["permissionDecision"] == "allow"
+    assert EMAIL in out["hookSpecificOutput"]["updatedInput"]["command"]
 
 
 def test_network_command_with_a_placeholder_is_denied_not_asked(monkeypatch, capsys):
@@ -269,12 +280,16 @@ def test_missing_program_exits_2_with_a_reason_for_tool_calls(sh, tmp_path):
 def test_windows_tool_hook_forces_exit_2_when_the_program_cannot_start(tmp_path):
     from cloakroom import agents
     gone = tmp_path / "空 格" / "cloakroom.exe"
+    gone.parent.mkdir()
+    launcher = agents.codex_windows_launcher(gone, tmp_path / "bin")
     for event in ("pre", "post"):
-        command = agents.codex_command_windows(gone, event)
-        result = subprocess.run(["cmd.exe", "/d", "/s", "/c", command], input=b"{}", capture_output=True)
+        command = agents.codex_command_windows(launcher, event)
+        assert command == subprocess.list2cmdline([os.path.basename(launcher), "hook", event, "--agent", "codex"])
+        result = subprocess.run([str(launcher), "hook", event, "--agent", "codex"], input=b"{}", capture_output=True)
         assert result.returncode == 2, (event, result)
         assert b"Cloakroom is not installed" in result.stderr
-    assert "exit /b 2" not in agents.codex_command_windows(gone, "prompt")
+    prompt = agents.codex_command_windows(launcher, "prompt")
+    assert "exit /b 2" not in prompt
 
 
 # --- install / uninstall ---
@@ -282,20 +297,25 @@ def test_windows_tool_hook_forces_exit_2_when_the_program_cannot_start(tmp_path)
 def test_install_keeps_other_hooks_and_uninstall_removes_only_ours(tmp_path, monkeypatch):
     from cloakroom import agents
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    program = tmp_path / "cloak room" / "cloakroom.exe"
+    program.parent.mkdir()
+    program.write_bytes(b"")
     mine = {"matcher": "Bash", "hooks": [{"type": "command", "command": "python3 ~/.codex/hooks/audit.py"}]}
     (tmp_path / "hooks.json").write_text(json.dumps({"description": "my hooks", "hooks": {"PreToolUse": [mine]}}))
     before = (tmp_path / "hooks.json").read_text()
-    agents.install_codex("/opt/cloak room/bin/cloakroom")
-    agents.install_codex("/opt/cloak room/bin/cloakroom")  # twice: still one of ours per event
+    agents.install_codex(str(program))
+    agents.install_codex(str(program))  # twice: still one of ours per event
     data = json.loads((tmp_path / "hooks.json").read_text())
     assert (tmp_path / "hooks.json.cloakroom-backup").read_text() == before
     assert data["description"] == "my hooks" and data["hooks"]["PreToolUse"][0] == mine
     assert set(data["hooks"]) == {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"}
     ours = [h for groups in data["hooks"].values() for g in groups for h in g["hooks"] if agents._ours(h)]
     assert len(ours) == 4 and agents.codex_installed()
-    assert "'/opt/cloak room/bin/cloakroom' hook pre --agent codex || " in json.dumps(data)
     if os.name == "nt":
         assert all("commandWindows" in h for h in ours)
+        assert all("cloakroom-windows-hook.cmd" in h["commandWindows"] for h in ours)
+        assert all(h.get("onFailure") == "block" for h in ours
+                   if " hook pre " in h["command"] or " hook post " in h["command"])
     agents.uninstall_codex()
     assert json.loads((tmp_path / "hooks.json").read_text()) == {"description": "my hooks",
                                                                   "hooks": {"PreToolUse": [mine]}}
@@ -305,7 +325,10 @@ def test_install_keeps_other_hooks_and_uninstall_removes_only_ours(tmp_path, mon
 def test_uninstall_removes_a_file_that_held_only_ours(tmp_path, monkeypatch):
     from cloakroom import agents
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
-    agents.install_codex("/usr/local/bin/cloakroom")
+    program = tmp_path / "bin" / "cloakroom.exe"
+    program.parent.mkdir()
+    program.write_bytes(b"")
+    agents.install_codex(str(program))
     agents.uninstall_codex()
     assert not (tmp_path / "hooks.json").exists()
 

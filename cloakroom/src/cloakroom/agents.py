@@ -394,13 +394,38 @@ def codex_command(program, event):
     return cmd
 
 
-def codex_command_windows(program, event):
-    """Codex's Windows-only command. Tool hooks force exit 2 if the program cannot start, because any other
-    launch failure would let the unchecked tool call through."""
-    cmd = subprocess.list2cmdline([str(program), "hook", event, "--agent", "codex"])
-    if event in ("pre", "post"):
-        cmd += f' || (echo {FAILED} 1>&2 & exit /b 2)'
-    return cmd
+def codex_windows_launcher(program, directory=None):
+    """Write a no-operator launcher for Codex's Windows cmd wrapper. Codex adds an outer pair of quotes around
+    commandWindows, so a command containing || can fail to parse before the program starts."""
+    program = os.path.abspath(program)
+    if any(char in program for char in ('"', "%", "\r", "\n")):
+        raise ValueError(f"the cloakroom program path isn't safe for a Windows hook launcher: {program}")
+    directory = directory or os.environ.get("CLOAKROOM_HOOK_BIN") or os.path.join(os.path.expanduser("~"), ".local", "bin")
+    os.makedirs(directory, exist_ok=True)
+    launcher = os.path.join(directory, "cloakroom-windows-hook.cmd")
+    body = (
+        "@echo off\r\n"
+        "chcp 65001 >nul\r\n"
+        f'"{program}" %*\r\n'
+        'set "rc=%errorlevel%"\r\n'
+        'if "%rc%"=="0" exit /b 0\r\n'
+        'if /I "%~2"=="pre" goto cloakroom_hold\r\n'
+        'if /I "%~2"=="post" goto cloakroom_hold\r\n'
+        "exit /b %rc%\r\n"
+        ":cloakroom_hold\r\n"
+        f">>&2 echo {FAILED}\r\n"
+        "exit /b 2\r\n"
+    )
+    tmp = launcher + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(body)
+    os.replace(tmp, launcher)
+    return launcher
+
+
+def codex_command_windows(launcher, event):
+    """Codex's Windows-only command. The launcher turns a missing or broken program into exit 2 for tool hooks."""
+    return subprocess.list2cmdline([os.path.basename(str(launcher)), "hook", event, "--agent", "codex"])
 
 
 def _load(path):
@@ -448,13 +473,16 @@ def install_codex(program):
     existed = os.path.exists(path)
     data = _strip(_load(path))
     hooks = data.setdefault("hooks", {})
+    windows_launcher = codex_windows_launcher(program) if os.name == "nt" else None
     for event, name in HOOK_EVENTS.items():
         handler = {
             "type": "command", "command": codex_command(program, event), "timeout": TIMEOUTS[event],
             "statusMessage": "Cloakroom: checking",
         }
         if os.name == "nt":
-            handler["commandWindows"] = codex_command_windows(program, event)
+            handler["commandWindows"] = codex_command_windows(windows_launcher, event)
+            if event in ("pre", "post"):
+                handler["onFailure"] = "block"
         hooks.setdefault(name, []).append({"hooks": [handler]})
     backup = path + ".cloakroom-backup"
     if existed and not os.path.exists(backup):
