@@ -49,8 +49,13 @@ $config = if (Test-Path -LiteralPath $configPath) {
 } else {
     [pscustomobject]@{}
 }
-if (-not $config.PSObject.Properties["mode"]) {
-    $config | Add-Member -NotePropertyName "mode" -NotePropertyValue $(if ($WithModel) { "full" } else { "rules" })
+if ($WithModel -or -not $config.PSObject.Properties["mode"]) {
+    $mode = if ($WithModel) { "full" } else { "rules" }
+    if ($config.PSObject.Properties["mode"]) {
+        $config.mode = $mode
+    } else {
+        $config | Add-Member -NotePropertyName "mode" -NotePropertyValue $mode
+    }
 }
 $configTemp = "$configPath.installer-tmp"
 [System.IO.File]::WriteAllText(
