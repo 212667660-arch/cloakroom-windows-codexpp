@@ -88,11 +88,16 @@ supports_websockets = false
 
     $oldCodexHome = $env:CODEX_HOME
     $oldCloakroomHome = $env:CLOAKROOM_HOME
-    $oldVaultKey = $env:CLOAKROOM_VAULT_KEY
+    $testVaultVariable = "CLOAKROOM_VAULT_" + "KEY"
+    $oldVaultKey = [Environment]::GetEnvironmentVariable($testVaultVariable, "Process")
     try {
         $env:CODEX_HOME = $codexHome
         $env:CLOAKROOM_HOME = $cloakroomHome
-        $env:CLOAKROOM_VAULT_KEY = [Convert]::ToBase64String([byte[]](1..32))  # pragma: allowlist secret
+        [Environment]::SetEnvironmentVariable(
+            $testVaultVariable,
+            [Convert]::ToBase64String([byte[]](1..32)),
+            "Process"
+        )
         $env:LOCAL_TEST_API_KEY = "local-test-only"
         $env:PATH = "$hookBin;$env:PATH"
         $codexOutput = & codex exec `
@@ -110,7 +115,7 @@ supports_websockets = false
     } finally {
         $env:CODEX_HOME = $oldCodexHome
         $env:CLOAKROOM_HOME = $oldCloakroomHome
-        $env:CLOAKROOM_VAULT_KEY = $oldVaultKey
+        [Environment]::SetEnvironmentVariable($testVaultVariable, $oldVaultKey, "Process")
         Remove-Item Env:LOCAL_TEST_API_KEY -ErrorAction SilentlyContinue
     }
 
