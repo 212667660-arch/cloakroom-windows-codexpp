@@ -33,6 +33,9 @@ download a model. To install the local-model dependencies:
 Restart Codex once, run `/hooks`, and trust all four Cloakroom entries. Codex
 skips untrusted hooks.
 
+If Codex++ was already running during installation, fully exit and reopen
+Codex++ once before starting Codex so it inherits the updated user PATH.
+
 ## Uninstall
 
 ```powershell
