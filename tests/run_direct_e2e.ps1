@@ -90,6 +90,8 @@ supports_websockets = false
     $oldCloakroomHome = $env:CLOAKROOM_HOME
     $testVaultVariable = "CLOAKROOM_VAULT_" + "KEY"
     $oldVaultKey = [Environment]::GetEnvironmentVariable($testVaultVariable, "Process")
+    $testApiVariable = "LOCAL_TEST_API_" + "KEY"
+    $oldTestApi = [Environment]::GetEnvironmentVariable($testApiVariable, "Process")
     try {
         $env:CODEX_HOME = $codexHome
         $env:CLOAKROOM_HOME = $cloakroomHome
@@ -98,7 +100,7 @@ supports_websockets = false
             [Convert]::ToBase64String([byte[]](1..32)),
             "Process"
         )
-        $env:LOCAL_TEST_API_KEY = "local-test-only"
+        [Environment]::SetEnvironmentVariable($testApiVariable, "local-test-only", "Process")
         $env:PATH = "$hookBin;$env:PATH"
         $codexOutput = & codex exec `
             --skip-git-repo-check `
@@ -116,7 +118,7 @@ supports_websockets = false
         $env:CODEX_HOME = $oldCodexHome
         $env:CLOAKROOM_HOME = $oldCloakroomHome
         [Environment]::SetEnvironmentVariable($testVaultVariable, $oldVaultKey, "Process")
-        Remove-Item Env:LOCAL_TEST_API_KEY -ErrorAction SilentlyContinue
+        [Environment]::SetEnvironmentVariable($testApiVariable, $oldTestApi, "Process")
     }
 
     $requests = Get-Content -LiteralPath $requestLog -Raw
