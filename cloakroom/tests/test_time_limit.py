@@ -251,7 +251,6 @@ def test_without_a_hook_clock_the_first_start_wait_is_what_it_was(monkeypatch):
     assert waited[0] == client.STARTUP_WAIT and waited[1] < 30
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows keeps its 2 second try, then runs without the lock")
 def test_a_session_file_held_by_a_stuck_process_fails_the_mask_instead_of_waiting_for_ever(monkeypatch):
     from cloakroom import config, store, vault
     monkeypatch.setattr(vault, "LOCK_SECONDS", 0.2)

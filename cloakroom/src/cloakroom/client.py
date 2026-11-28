@@ -151,13 +151,34 @@ def start_background(command: str = "serve"):
                          stdin=subprocess.DEVNULL, env=os.environ.copy(), **detach)
 
 
+def stop_background() -> bool:
+    """Stop only a service accepting this home's token, without starting a missing service."""
+    port = config.load()["port"]
+    if (health(port) or {}).get("service") != "cloakroom":
+        return False
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/shutdown", b"{}",
+                                     {"X-Cloakroom-Token": config.token()})
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            if not json.load(response).get("ok"):
+                return False
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+    for _ in range(30):
+        if health(port) is None:
+            return True
+        time.sleep(0.1)
+    raise Unavailable("the previous Cloakroom service did not stop")
+
+
 def mask(text: str, session: str, ocr: bool = False, roots: list[str] | None = None, read: str = "") -> dict:
     """ocr: the text came from OCR (engine.OCR_DIGITS also applies). roots: the working folder(s), and read: the file
     being read, whose file-log entries apply (filelog.py)."""
     cfg = config.load()
     if cfg["mode"] == "rules":
         files = filelog.known(roots, read) if roots else None
-        r = engine.mask(text, handoff.vault_for(session), "rules", cfg["allow"], cfg["always"], ocr, files)
+        r = engine.mask(text, handoff.vault_for(session), "rules", cfg["allow"], cfg["always"], ocr, files,
+                        strict=bool(cfg.get("strict_detection")), protections=cfg.get("protections"))
         return {"text": r.text, "mode": "rules", "masked": r.masked, "skipped": r.skipped}
     return _post("/mask", {"text": text, "session": session, **({"ocr": True} if ocr else {}),
                            **({"roots": roots, "read": read} if roots else {})})

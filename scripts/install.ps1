@@ -1,18 +1,24 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$RepoRoot = "",
     [string]$InstallRoot = (Join-Path $env:LOCALAPPDATA "CloakroomWindows"),
     [string]$HookBin = (Join-Path $env:USERPROFILE ".local\bin"),
     [string]$CloakroomHome = $(if ($env:CLOAKROOM_HOME) { $env:CLOAKROOM_HOME } else { Join-Path $env:USERPROFILE ".cloakroom" }),
     [string]$CodexHome = $(if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }),
     [string]$CodexPlusHome = (Join-Path $env:APPDATA "Codex++"),
     [switch]$WithModel,
+    [string]$ModelDirectory = "",
+    [switch]$SkipOcr,
+    [string]$CodexExe = "",
+    [string]$CodexPlusExe = "E:\Codex++\codex-plus-plus.exe",
     [switch]$SkipHooks,
     [switch]$SkipExtension,
+    [switch]$Offline,
     [switch]$NoPersistPath
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 $repo = [System.IO.Path]::GetFullPath($RepoRoot)
 $install = [System.IO.Path]::GetFullPath($InstallRoot)
 $extensionSource = Join-Path $repo "extension\cloakroom-windows-bridge"
@@ -25,29 +31,65 @@ if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
     throw "This installer is for Windows."
 }
 if (-not $uv) {
-    throw "uv is required. Install it with: winget install --id astral-sh.uv -e"
+    $uvPath = Join-Path $env:USERPROFILE ".local\bin\uv.exe"
+    if (-not (Test-Path -LiteralPath $uvPath)) {
+        if ($Offline) { throw "Offline installation requires uv to be installed first." }
+        New-Item -ItemType Directory -Force -Path $install | Out-Null
+        $archive = Join-Path $install "uv.zip"
+        $release = "https://github.com/astral-sh/uv/releases/download/0.11.12/uv-x86_64-pc-windows-msvc.zip"
+        Invoke-WebRequest -UseBasicParsing -Uri $release -OutFile $archive
+        $checksum = (Invoke-WebRequest -UseBasicParsing -Uri "$release.sha256").Content
+        if ($checksum -is [byte[]]) { $checksum = [Text.Encoding]::UTF8.GetString($checksum) }
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne ($checksum.Trim() -split '\s+')[0]) {
+            throw "uv archive checksum mismatch."
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $install "uv") -Force
+        $uvPath = Join-Path $install "uv\uv.exe"
+    }
+    $uv = Get-Item -LiteralPath $uvPath
 }
+$uvExe = if ($uv.Source) { $uv.Source } else { $uv.FullName }
 if (-not (Test-Path -LiteralPath (Join-Path $cloakroomSource "pyproject.toml"))) {
     throw "Cloakroom source was not found under $cloakroomSource"
 }
 
 New-Item -ItemType Directory -Force -Path $install | Out-Null
 if (-not (Test-Path -LiteralPath (Join-Path $venv "Scripts\python.exe"))) {
-    & $uv.Source venv --python 3.12 $venv
+    $venvArgs = @("venv", "--python", "3.12", $venv)
+    if ($Offline) { $venvArgs += "--offline" }
+    & $uvExe @venvArgs
     if ($LASTEXITCODE -ne 0) { throw "Creating the Python environment failed." }
 }
 
-$packageSpec = if ($WithModel) { "$cloakroomSource[model]" } else { $cloakroomSource }
-& $uv.Source pip install --python (Join-Path $venv "Scripts\python.exe") --link-mode=copy $packageSpec
+$extras = @()
+if ($WithModel) { $extras += "model" }
+if (-not $SkipOcr) { $extras += "ocr" }
+$packageSpec = if ($extras.Count) { "$cloakroomSource[$($extras -join ',')]" } else { $cloakroomSource }
+$python = Join-Path $venv "Scripts\python.exe"
+$installArgs = @("pip", "install", "--python", $python, "--link-mode=copy", "--reinstall-package", "cloakroom")
+if ($Offline) { $installArgs += "--offline" }
+& $uvExe @installArgs $packageSpec
 if ($LASTEXITCODE -ne 0) { throw "Installing Cloakroom failed." }
 
 $cloakroomHome = [System.IO.Path]::GetFullPath($CloakroomHome)
 New-Item -ItemType Directory -Force -Path $cloakroomHome | Out-Null
 $configPath = Join-Path $cloakroomHome "config.json"
 $config = if (Test-Path -LiteralPath $configPath) {
+    $backupDir = Join-Path $install "backups"
+    New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
+    Copy-Item -LiteralPath $configPath -Destination (Join-Path $backupDir ("config-" + (Get-Date -Format yyyyMMdd-HHmmssfff) + ".json"))
     Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
 } else {
     [pscustomobject]@{}
+}
+if (-not $config.PSObject.Properties["strict_detection"]) {
+    $config | Add-Member -NotePropertyName "strict_detection" -NotePropertyValue $false
+}
+if (-not $SkipHooks) {
+    if (-not $config.PSObject.Properties["protections"]) {
+        $config | Add-Member -NotePropertyName "protections" -NotePropertyValue ([pscustomobject]@{})
+    }
+    $config.protections | Add-Member -NotePropertyName "enabled" -NotePropertyValue $true -Force
 }
 if ($WithModel -or -not $config.PSObject.Properties["mode"]) {
     $mode = if ($WithModel) { "full" } else { "rules" }
@@ -64,6 +106,56 @@ $configTemp = "$configPath.installer-tmp"
     (New-Object System.Text.UTF8Encoding($false))
 )
 Move-Item -LiteralPath $configTemp -Destination $configPath -Force
+
+$previousHome = $env:CLOAKROOM_HOME
+try {
+    $env:CLOAKROOM_HOME = $cloakroomHome
+    $env:PYTHONUTF8 = "1"
+    & $python -c "from cloakroom import client; client.stop_background()"
+    if ($LASTEXITCODE -ne 0) { throw "Stopping the previous Cloakroom service failed." }
+    if ($WithModel) {
+        $modelTarget = Join-Path $cloakroomHome "onnx\d25c16f2e57e"
+        if ($ModelDirectory) {
+            foreach ($file in @("model-fp32.onnx", "model-fp32.onnx.data", "tokenizer.json", "decoder.json")) {
+                if (-not (Test-Path -LiteralPath (Join-Path $ModelDirectory $file))) { throw "Incomplete model directory." }
+            }
+            New-Item -ItemType Directory -Force -Path $modelTarget | Out-Null
+            foreach ($file in @("model-fp32.onnx", "model-fp32.onnx.data", "tokenizer.json", "decoder.json")) {
+                $source = [IO.Path]::GetFullPath((Join-Path $ModelDirectory $file))
+                $target = [IO.Path]::GetFullPath((Join-Path $modelTarget $file))
+                $same = (Test-Path -LiteralPath $target) -and ((Get-FileHash -LiteralPath $source).Hash -eq (Get-FileHash -LiteralPath $target).Hash)
+                if ($source -ne $target -and -not $same) { Copy-Item -LiteralPath $source -Destination $target -Force }
+            }
+        } elseif (-not (Test-Path -LiteralPath (Join-Path $modelTarget "model-fp32.onnx.data"))) {
+            if ($Offline) { throw "Offline model installation requires -ModelDirectory with exported model files." }
+            $exportArgs = @("pip", "install", "--python", $python, "--link-mode=copy")
+            if ($Offline) { $exportArgs += "--offline" }
+            & $uvExe @exportArgs "$cloakroomSource[torch]"
+            if ($LASTEXITCODE -ne 0) { throw "Installing model export dependencies failed." }
+            & $cloakroomExe export-onnx
+            if ($LASTEXITCODE -ne 0) { throw "Local model export failed." }
+        }
+    }
+    & $python -c "from cloakroom import crypto; assert crypto.decrypt(crypto.encrypt(b'installation-self-check')) == b'installation-self-check'; print('Vault self-check OK (' + crypto.KEY_SOURCE + ')')"
+    if ($LASTEXITCODE -ne 0) { throw "Vault initialization failed." }
+    if ($config.mode -eq "full") {
+        & $python -c "from cloakroom import client; client.start_background()"
+        # The first call starts the detached service. Wait for a real model response.
+        & $python -c "from cloakroom import client; r=client.mask('Contact install-check@quillmere.net', 'installation'); assert 'install-check@quillmere.net' not in r['text']; print('Local model self-check OK')"
+        if ($LASTEXITCODE -ne 0) { throw "Local model self-check failed." }
+    }
+} finally { $env:CLOAKROOM_HOME = $previousHome }
+
+if (-not $CodexExe) {
+    $app = Get-AppxPackage OpenAI.Codex | Select-Object -First 1
+    if ($app) { $CodexExe = Join-Path $app.InstallLocation "app\resources\codex.exe" }
+    if (-not $CodexExe -or -not (Test-Path -LiteralPath $CodexExe)) {
+        $command = Get-Command codex.exe -ErrorAction SilentlyContinue
+        if ($command) { $CodexExe = $command.Source }
+    }
+}
+$codexVersion = if ($CodexExe -and (Test-Path -LiteralPath $CodexExe)) { (& $CodexExe --version | Out-String).Trim() } else { "unknown" }
+$codexppVersion = if (Test-Path -LiteralPath $CodexPlusExe) { (Get-Item -LiteralPath $CodexPlusExe).VersionInfo.ProductVersion } else { "unknown" }
 
 if (-not $SkipHooks) {
     $hookBinFull = [System.IO.Path]::GetFullPath($HookBin)
@@ -98,10 +190,18 @@ if (-not $SkipExtension) {
     $extensionTarget = Join-Path $userScripts "cloakroom-windows-bridge"
     New-Item -ItemType Directory -Force -Path $userScripts | Out-Null
     if (Test-Path -LiteralPath $extensionTarget) {
-        $backup = "$extensionTarget.backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
+        $backupRoot = Join-Path $CodexPlusHome "cloakroom-backups"
+        New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
+        $backup = Join-Path $backupRoot ("extension-" + (Get-Date -Format yyyyMMdd-HHmmssfff))
         Move-Item -LiteralPath $extensionTarget -Destination $backup
     }
     Copy-Item -LiteralPath $extensionSource -Destination $extensionTarget -Recurse
+    $metadata = [ordered]@{
+        python = $python; executable = $cloakroomExe; cloakroomHome = $cloakroomHome
+        codexHome = [IO.Path]::GetFullPath($CodexHome); hookBin = [IO.Path]::GetFullPath($HookBin)
+        codexVersion = $codexVersion; codexppVersion = $codexppVersion; version = "1.5.0"
+    }
+    [IO.File]::WriteAllText((Join-Path $extensionTarget "installation.json"), ($metadata | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 
     $inventoryPath = Join-Path $CodexPlusHome "user_scripts.json"
     if (Test-Path -LiteralPath $inventoryPath) {
@@ -135,7 +235,7 @@ Write-Host ""
 Write-Host "Cloakroom Windows Bridge installed." -ForegroundColor Green
 Write-Host "  Cloakroom: $cloakroomExe"
 Write-Host "  Codex home: $CodexHome"
-Write-Host "  Detection: $(if ($WithModel) { 'full' } else { 'rules' })"
+Write-Host "  Detection: $($config.mode)"
 Write-Host ""
 Write-Host "If Codex++ is already running, fully exit and reopen it once."
 Write-Host "Restart Codex once, then open /hooks and trust all four Cloakroom entries."

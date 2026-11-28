@@ -373,7 +373,7 @@ def _mask_strings(raw, session: str, converted: str, roots: list[str], read: str
 
 def _encoded_check(new, data: dict, session: str, roots: list[str]):
     """Re-check the masked output for known values in an encoded or spaced-out form.
-    Returns (new value, hits); each text field that hit is replaced by the withheld note."""
+    Returns (new value, hits). Preserve surrounding text when source ranges are known."""
     # Encoded output (od -c, xxd, base64, rev...) can carry values the detectors can't read: decode and re-check
     # each text field, and replace only the fields that hit (structural fields must stay as they are).
     # dates are left out: a fragment like "Oct 11 12:16" repeats harmlessly across a file listing or a log
@@ -384,17 +384,46 @@ def _encoded_check(new, data: dict, session: str, roots: list[str]):
     secrets = [v for v, k in known.items() if k in engine.KNOWN_KINDS]
     cmd = (data.get("tool_input") or {}).get("command", "")
     reverse = bool(re.search(r"\brev\b|\[array\]::Reverse|-join\s*\(.*\[-1", cmd))
-    msg = ("[Cloakroom withheld this output: it holds secrets or personal data in an encoded or spaced-out "
-           "form it can't mask safely. Read the file directly instead; Cloakroom masks it on the way in.]")
+    msg = "[Cloakroom withheld this output: sensitive fragments were automatically hidden.]"
     hits = []
+
+    def fragments(text):
+        spans = sorted([*decode.known_value_spans(text, secrets, as_typed=True),
+                        *decode.known_value_spans(text, known, as_typed=True, runs=False)])
+        merged = []
+        for start, end in spans:
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        for start, end in reversed(merged):
+            text = text[:start] + "[Cloakroom masked sensitive fragment]" + text[end:]
+        return text
 
     def check(t):
         if len(t) < 6:
             return t
-        hit = (decode.known_value_hit(t, secrets, as_typed=True)
-               or decode.known_value_hit(t, known, as_typed=True, runs=False))
-        for view in ([] if hit else decode.views(t, reverse=reverse)):
-            if decode.known_value_hit(view, known) or client.mask(view, session, roots=roots)["masked"]:
+        masked = fragments(t)
+        if masked != t:
+            hits.append(1)
+            t = masked
+        replacements = []
+        for start, end, view in decode.base64_parts(t):
+            checked = client.mask(view, session, roots=roots)
+            masked = fragments(checked["text"])
+            if checked["masked"] or masked != view:
+                replacements.append((start, end, "[Cloakroom decoded text]\n" + masked))
+        if replacements:
+            hits.append(1)
+            for start, end, masked in reversed(replacements):
+                t = t[:start] + masked + t[end:]
+        hit = False
+        for view in decode.views(t, reverse=reverse):
+            checked = client.mask(view, session, roots=roots)
+            if checked["masked"]:
+                hits.append(1)
+                return "[Cloakroom automatically decoded and masked this output.]\n" + checked["text"]
+            if decode.known_value_hit(view, known):
                 hit = True
                 break
         if hit:
@@ -419,7 +448,7 @@ def _post_answer(data: dict, session: str, new, changed: bool, converted: str, k
         if _dry("post", f"{data.get('tool_name')}: would withhold encoded output"):
             return None
         return {"hookSpecificOutput": output(new),
-                "systemMessage": f"cloakroom: withheld encoded {data.get('tool_name')} output{tail}"}
+                "systemMessage": f"cloakroom: automatically sanitized encoded or fragmented {data.get('tool_name')} output{tail}"}
     if img and not (n["ocr"] or n["held"]) and not changed:  # only allow_images passes: nothing replaced
         return {"systemMessage": f"cloakroom: {img}"}
     if not changed and not converted:
@@ -1004,6 +1033,8 @@ def _on_pre(data: dict) -> dict | None:
         if not has_ph:  # nothing to restore; a key the model typed into a file is still checked
             denied = _commit_check(tool, args, args, cwd, vault) if tool in WRITE_TOOLS else None
             return None if denied is _DRY_DENY else denied
+        if config.load().get("protections", {}).get("restore") is False:
+            return None
         if tool in SHELL_TOOLS:
             return _restore_shell(data, tool, args, cwd, session, vault)
         return _restore_fields(data, tool, args, cwd, session, vault)
@@ -1235,6 +1266,11 @@ def handle(event: str, data: dict) -> dict | None:
 
 
 def _handle(event: str, data: dict) -> dict | None:
+    protections = config.load().get("protections", {})
+    tool = data.get("tool_name", "")
+    category = "mcp" if tool.startswith("mcp__") else "command" if tool in SHELL_TOOLS else "file"
+    if protections.get("enabled") is False or (event == "post" and protections.get(category) is False):
+        return None
     _FOUND.clear()
     _EXTRA.clear()
     _SKIPS.clear()

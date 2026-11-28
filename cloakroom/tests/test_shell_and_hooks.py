@@ -140,27 +140,32 @@ def test_read_result_keeps_structure_when_masked(monkeypatch, capsys):
 
 
 @pytest.mark.skipif(not shutil.which("od"), reason="needs od")
-def test_od_dump_of_secret_is_withheld(monkeypatch, capsys):
+def test_od_dump_of_secret_is_decoded_and_masked(monkeypatch, capsys):
     import subprocess
     dump = subprocess.run(["od", "-c"], input=b'KEY="ghp_' + b"a1B2" * 9 + b'"\n', capture_output=True).stdout.decode()
     post = run_hook("post", {"session_id": "t", "tool_name": "Bash", "tool_input": {"command": "od -c .env"},
                              "tool_response": {"stdout": dump}}, monkeypatch, capsys)
-    assert "withheld" in post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    masked = post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    assert masked != dump and "PII_SECRET_" in masked
 
 
 def test_spaced_known_value_is_withheld(monkeypatch, capsys):
     run_hook("post", {"session_id": "t", "tool_name": "Read", "tool_response": "mail jo.smith@fernhill.co"}, monkeypatch, capsys)
     post = run_hook("post", {"session_id": "t", "tool_name": "Bash", "tool_input": {"command": "sed 's/./& /g' f"},
                              "tool_response": {"stdout": "j o . s m i t h @ f e r n h i l l . c o"}}, monkeypatch, capsys)
-    assert "withheld" in post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    masked = post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    assert "masked sensitive fragment" in masked and "j o . s" not in masked
 
 
-def test_base64_secret_is_withheld(monkeypatch, capsys):
+def test_base64_secret_is_decoded_and_masked(monkeypatch, capsys):
     import base64
     blob = base64.b64encode(b"DB_PASSWORD=Xk9vT2pLq8mN3r").decode()
     post = run_hook("post", {"session_id": "t", "tool_name": "Bash", "tool_input": {"command": "base64 .env"},
                              "tool_response": {"stdout": blob}}, monkeypatch, capsys)
-    assert "withheld" in post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    masked = post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    assert blob not in masked
+    assert base64.b64decode(blob).decode().partition("=")[2] not in masked
+    assert "PII_SECRET_" in masked
 
 
 def test_normal_output_not_withheld(monkeypatch, capsys):
@@ -180,7 +185,8 @@ def test_truncated_od_of_unread_file_is_withheld(monkeypatch, capsys, tmp_path):
     dump = subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
     post = run_hook("post", {"session_id": "t2", "tool_name": "Bash", "tool_input": {"command": cmd},
                              "tool_response": {"stdout": dump}}, monkeypatch, capsys)
-    assert "withheld" in post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    masked = post["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    assert masked != dump and any(marker in masked for marker in ("PII_EMAIL_", "masked sensitive fragment", "withheld"))
 
 
 @pytest.mark.parametrize("cmd,kind", [

@@ -99,6 +99,7 @@ def response_stream(mode: str, placeholders: list[str] | None = None) -> bytes:
 
 class Handler(BaseHTTPRequestHandler):
     log_path: Path
+    prompt_only = False
 
     def do_POST(self) -> None:
         length = int(self.headers.get("content-length", "0"))
@@ -109,7 +110,10 @@ class Handler(BaseHTTPRequestHandler):
         parsed = json.loads(body)
         serialized = json.dumps(parsed)
         outputs = serialized.count('"type": "function_call_output"')
-        if outputs == 0:
+        if self.prompt_only:
+            mode = "final"
+            placeholders = None
+        elif outputs == 0:
             mode = "read"
             placeholders = None
         elif outputs == 1:
@@ -146,9 +150,11 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port-file", required=True)
     parser.add_argument("--log", required=True)
+    parser.add_argument("--prompt-only", action="store_true")
     args = parser.parse_args()
     port_file = Path(args.port_file)
     Handler.log_path = Path(args.log)
+    Handler.prompt_only = args.prompt_only
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     port_file.write_text(str(server.server_port), encoding="ascii")
     server.serve_forever()

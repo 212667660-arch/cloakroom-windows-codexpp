@@ -1,9 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createWorker, installation } from "./worker.mjs";
 
 const EXPECTED_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse"];
+const exec = promisify(execFile);
+const installed = installation();
 
 const exists = (value) => {
   try {
@@ -14,11 +18,12 @@ const exists = (value) => {
 };
 
 const userHome = () => process.env.USERPROFILE || os.homedir();
-const codexHome = () => process.env.CODEX_HOME || path.join(userHome(), ".codex");
-const cloakroomHome = () => process.env.CLOAKROOM_HOME || path.join(userHome(), ".cloakroom");
+const codexHome = () => process.env.CODEX_HOME || installed.codexHome || path.join(userHome(), ".codex");
+const cloakroomHome = () => process.env.CLOAKROOM_HOME || installation().cloakroomHome || path.join(userHome(), ".cloakroom");
 
 const candidateExecutables = (configured) => [
   configured,
+  installed.executable,
   process.env.CLOAKROOM_EXE,
   path.join(process.env.LOCALAPPDATA || path.join(userHome(), "AppData", "Local"), "CloakroomWindows", "venv", "Scripts", "cloakroom.exe"),
   path.join(userHome(), ".local", "bin", "cloakroom.exe"),
@@ -29,28 +34,23 @@ function findExecutable(configured = "") {
   for (const candidate of candidateExecutables(configured)) {
     if (exists(candidate)) return path.resolve(candidate);
   }
-  if (process.platform === "win32") {
-    const found = spawnSync("where.exe", ["cloakroom.exe"], { encoding: "utf8", windowsHide: true, timeout: 3000 });
-    const first = String(found.stdout || "").split(/\r?\n/).map((line) => line.trim()).find(exists);
-    if (first) return first;
-  }
   return "";
 }
 
-function run(exe, args, timeout = 12_000) {
-  const result = spawnSync(exe, args, {
-    encoding: "utf8",
-    windowsHide: true,
-    timeout,
-    env: { ...process.env, NO_COLOR: "1" },
-  });
-  if (result.error) throw new Error(`无法启动 Cloakroom: ${result.error.message}`);
-  return {
-    ok: result.status === 0,
-    status: result.status,
-    stdout: String(result.stdout || "").trim(),
-    stderr: String(result.stderr || "").trim(),
-  };
+function readJson(file, fallback = {}) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; }
+}
+
+function connectionMode() {
+  let file = path.join(process.env.CODEX_PLUS_STATE_DIR || path.join(userHome(), ".codex-session-delete"), "settings.json");
+  if (!process.env.CODEX_PLUS_STATE_DIR) {
+    try {
+      const pointer = fs.readFileSync(path.join(userHome(), "settings.path"), "utf8").trim();
+      if (path.isAbsolute(pointer)) file = pointer;
+    } catch {}
+  }
+  const settings = readJson(file);
+  return settings.activeRelayId ? settings.activeRelayId === "codex-plus-gateway" ? "Aggregate" : "Direct" : "未知";
 }
 
 function readHooks() {
@@ -129,6 +129,7 @@ function readEvents(limit = 20) {
           time: ts,
           type: Object.keys(event.kinds || {}).join(", "),
           operation: String(event.tool || event.event || ""),
+          hookEvent: String(event.event || ""),
           result: action,
           status: event.event === "skipped" ? String(event.reason || "skipped") : "ok",
         });
@@ -139,63 +140,66 @@ function readEvents(limit = 20) {
   return { recent, maskedToday, blockedToday, lastCheck: recent[0]?.time || "" };
 }
 
-function statusPayload(configured = "") {
+async function statusPayload(worker, configured = "") {
   const exe = findExecutable(configured);
   const hooks = readHooks();
-  let version = "";
-  let mode = "";
-  let service = "未运行";
-  if (exe) {
-    try {
-      version = run(exe, ["--version"], 4000).stdout.replace(/^cloakroom\s+/i, "");
-      const status = run(exe, ["status"], 5000);
-      const text = `${status.stdout}\n${status.stderr}`;
-      mode = text.match(/\bmode:\s*(full|rules)\b/i)?.[1] || "";
-      service = /\bservice:\s*up\b/i.test(text) ? "运行中" : "未运行";
-    } catch {
-      version = "无法读取";
-    }
-  }
+  let health = {};
+  try { health = await worker.request("status"); } catch {}
+  const cfg = readJson(path.join(cloakroomHome(), "config.json"));
   let sessions = 0;
   try {
     sessions = fs.readdirSync(path.join(cloakroomHome(), "sessions")).filter((name) => name.endsWith(".json")).length;
   } catch {}
-  let codexVersion = "";
-  let codex = spawnSync("codex", ["--version"], { encoding: "utf8", windowsHide: true, timeout: 4000 });
-  if (!codex.error && codex.status === 0) codexVersion = String(codex.stdout || "").trim();
+  const eventState = readEvents();
+  const executed = eventState.recent.some((event) => ["pre", "post"].includes(event.hookEvent));
   return {
     executable: exe,
-    version,
-    codexVersion,
+    version: installed.version || "1.5.0",
+    codexVersion: installed.codexVersion || "未知",
+    codexppVersion: installed.codexppVersion || "未知",
+    pythonVersion: health.python || "未知",
+    ocr: health.ocr || "未知",
     codexHome: hooks.file,
-    mode,
-    service,
+    mode: health.mode || cfg.mode || "未知",
+    service: health.ready ? "就绪" : "检查不可用",
+    ready: Boolean(health.ready),
+    vault: health.vault || "不可用",
+    connectionMode: connectionMode(),
+    protections: Object.assign({enabled: true, secret: true, pii: true, file: true, command: true, mcp: true, restore: true}, cfg.protections),
     hooksInstalled: hooks.count === EXPECTED_EVENTS.length,
     hookCount: hooks.count,
     windowsHooks: hooks.windows === EXPECTED_EVENTS.length,
     hooksError: hooks.error || "",
     vaultSessions: sessions,
-    events: readEvents(),
+    hooksExecuted: executed,
+    hookTrust: executed ? "近期执行记录已观察到" : "执行及信任状态待验证",
+    events: eventState,
     platform: process.platform,
     checkedAt: new Date().toISOString(),
   };
 }
 
-function diagnostics(configured = "") {
-  const status = statusPayload(configured);
+async function diagnostics(worker, configured = "") {
+  const status = await statusPayload(worker, configured);
+  const exportedStatus = { ...status, executable: Boolean(status.executable), codexHome: "用户级 Hooks" };
   const checks = [
     { name: "Windows", ok: process.platform === "win32", detail: `${os.type()} ${os.release()}` },
     { name: "Cloakroom", ok: Boolean(status.executable), detail: status.version || "未安装" },
     { name: "Codex", ok: Boolean(status.codexVersion), detail: status.codexVersion || "未找到" },
+    { name: "Codex++", ok: status.codexppVersion === "2.8.0", detail: status.codexppVersion },
+    { name: "Direct", ok: status.connectionMode === "Direct", detail: status.connectionMode },
+    { name: "Python", ok: status.pythonVersion !== "未知", detail: status.pythonVersion },
+    { name: "工作进程/模型", ok: status.ready, detail: `${status.mode} / ${status.service}` },
     { name: "Hooks", ok: status.hooksInstalled, detail: `${status.hookCount}/4` },
     { name: "Windows Hooks", ok: status.windowsHooks, detail: `${status.windowsHooks ? "commandWindows 已注册" : "缺少 commandWindows"}` },
-    { name: "Vault", ok: exists(path.join(cloakroomHome(), "vault.key")) || fs.existsSync(path.join(cloakroomHome(), "sessions")), detail: `${status.vaultSessions} 个会话` },
+    { name: "Hook 执行", ok: status.hooksExecuted, detail: status.hookTrust },
+    { name: "Vault", ok: status.vault !== "不可用", detail: status.vault },
     { name: "检测模式", ok: status.mode === "full" || status.mode === "rules", detail: status.mode || "未知" },
   ];
   return {
     generatedAt: new Date().toISOString(),
     checks,
-    status,
+    status: exportedStatus,
     note: "报告只包含状态与计数，不包含凭据、真实 Vault 数据或文件内容。",
   };
 }
@@ -206,20 +210,56 @@ function requireExe(config) {
   return exe;
 }
 
-export default ({ config }) => ({
+function writeFeature(name, enabled) {
+  if (!["enabled", "secret", "pii", "file", "command", "mcp", "restore"].includes(name) || typeof enabled !== "boolean") {
+    throw new Error("invalid-setting");
+  }
+  const file = path.join(cloakroomHome(), "config.json");
+  const cfg = readJson(file);
+  cfg.protections = { ...cfg.protections, [name]: enabled };
+  fs.mkdirSync(cloakroomHome(), { recursive: true });
+  fs.writeFileSync(file + ".bridge-tmp", JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  fs.renameSync(file + ".bridge-tmp", file);
+}
+
+export default ({ config }) => {
+  const worker = createWorker();
+  process.once("exit", worker.stop);
+  return {
+  async mask({ messages, session } = {}) {
+    return worker.request("mask", { messages, session });
+  },
+  async health() {
+    return worker.request("status");
+  },
   status() {
-    return statusPayload(config?.cloakroomPath || "");
+    return statusPayload(worker, config?.cloakroomPath || "");
   },
   diagnostics() {
-    return diagnostics(config?.cloakroomPath || "");
+    return diagnostics(worker, config?.cloakroomPath || "");
   },
-  setProtection({ enabled } = {}) {
-    if (enabled !== true) {
-      throw new Error("停用保护必须由你在自己的终端运行 scripts\\uninstall.ps1，避免 Agent 关闭自身防护。");
-    }
+  async setProtection({ enabled } = {}) {
+    if (typeof enabled !== "boolean") throw new Error("invalid-setting");
     const exe = requireExe(config);
-    const result = run(exe, ["install", "codex"], 15_000);
-    if (!result.ok) throw new Error(result.stderr || result.stdout || "cloakroom install codex 失败");
-    return statusPayload(config?.cloakroomPath || "");
+    const args = enabled ? ["install", "codex"] : ["-c", "from cloakroom.agents import uninstall_codex; uninstall_codex()"];
+    try {
+      await exec(enabled ? exe : worker.python, args, { windowsHide: true, timeout: 15000,
+        env: { ...process.env, CLOAKROOM_HOME: cloakroomHome(), CODEX_HOME: codexHome(),
+          CLOAKROOM_HOOK_BIN: installed.hookBin || path.join(userHome(), ".local", "bin"), PYTHONUTF8: "1" } });
+    } catch { throw new Error("Hook 配置更新失败，请运行安装程序修复。"); }
+    writeFeature("enabled", enabled);
+    return statusPayload(worker, config?.cloakroomPath || "");
   },
-});
+  async setFeature({ name, enabled } = {}) {
+    writeFeature(name, enabled);
+    return statusPayload(worker, config?.cloakroomPath || "");
+  },
+  async exportDiagnostics() {
+    const report = await diagnostics(worker, config?.cloakroomPath || "");
+    // Export only the allowlisted state above, never configuration values or Vault contents.
+    const file = path.join(cloakroomHome(), "diagnostics.json");
+    fs.writeFileSync(file, JSON.stringify(report, null, 2), { mode: 0o600 });
+    return { file, report };
+  },
+  };
+};

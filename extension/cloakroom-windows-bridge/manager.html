@@ -33,7 +33,11 @@
       <button id="toggle" class="primary" type="button">读取中</button>
       <button id="refresh" type="button">刷新</button>
       <button id="diagnose" type="button">诊断</button>
+      <button id="export" type="button">导出脱敏诊断</button>
     </div>
+    <h2>功能设置</h2>
+    <div id="features" class="checks"></div>
+    <p class="muted">Fail Closed 固定启用。输入检查故障时自动隐藏受影响内容并继续发送。Hook 信任请在 Codex 的 /hooks 中核实。</p>
 
     <h2>最近检查</h2>
     <table>
@@ -65,13 +69,18 @@
     };
 
     function render() {
-      const protectedNow = Boolean(state?.hooksInstalled);
+      const protectedNow = Boolean(state?.ready && state?.protections?.enabled && state?.hooksInstalled);
       $("signal").className = `signal ${protectedNow ? "ok" : "bad"}`;
-      $("signalText").textContent = protectedNow ? "已保护" : state?.executable ? "未启用" : "未安装";
+      $("signalText").textContent = protectedNow ? "自动脱敏就绪" : state?.protections?.enabled === false ? "已暂停" : "检查不可用";
       $("metrics").replaceChildren(
         metric("Cloakroom", state?.version || "未知"),
         metric("Codex", state?.codexVersion || "未知"),
         metric("检测模式", state?.mode || "未知"),
+        metric("连接模式", state?.connectionMode || "未知"),
+        metric("工作进程", state?.service || "未知"),
+        metric("附件 OCR", state?.ocr || "未知"),
+        metric("Vault", state?.vault || "未知"),
+        metric("Hook 执行", state?.hookTrust || "待验证"),
         metric("Hooks", `${state?.hookCount ?? 0}/4`),
         metric("Windows 覆盖", state?.windowsHooks ? "已启用" : "缺失"),
         metric("今日脱敏", state?.events?.maskedToday ?? 0),
@@ -79,10 +88,25 @@
         metric("Vault 会话", state?.vaultSessions ?? 0)
       );
       const toggle = $("toggle");
-      toggle.textContent = protectedNow ? "修复 Hooks" : "启用保护";
+      toggle.textContent = "修复 Hooks";
       toggle.disabled = busy || !state?.executable;
       $("refresh").disabled = busy;
       $("diagnose").disabled = busy;
+      $("features").replaceChildren(...Object.entries({enabled: "全局自动保护", secret: "Secret 检测", pii: "PII 检测", file: "文件读取", command: "命令输出", mcp: "MCP 输出", restore: "写入恢复"}).map(([name, label]) => { // pragma: allowlist secret
+        const row = text("label", "", "check");
+        const input = document.createElement("input");
+        input.type = "checkbox";
+        input.checked = state?.protections?.[name] !== false;
+        input.disabled = busy || !state?.executable;
+        input.onchange = async () => {
+          busy = true;
+          try { state = await api.backend.call(name === "enabled" ? "setProtection" : "setFeature", { name, enabled: input.checked }); }
+          catch { api.toast("设置更新失败，请重新诊断。"); }
+          finally { busy = false; render(); }
+        };
+        row.append(input, text("span", label));
+        return row;
+      }));
       const rows = state?.events?.recent || [];
       $("logs").replaceChildren(...(rows.length ? rows.map((event) => {
         const tr = document.createElement("tr");
@@ -118,6 +142,10 @@
       }
     };
     $("refresh").onclick = refresh;
+    $("export").onclick = async () => {
+      try { const result = await api.backend.call("exportDiagnostics"); $("report").textContent = JSON.stringify(result.report, null, 2); api.toast(`已保存到 ${result.file}`); }
+      catch { api.toast("诊断导出失败。"); }
+    };
     $("diagnose").onclick = async () => {
       busy = true;
       render();

@@ -84,6 +84,17 @@ def test_key_typed_without_placeholder_denied(repo, monkeypatch, capsys):
     assert KEY not in h["permissionDecisionReason"]
 
 
+def test_git_fixture_annotation_does_not_exempt_unreviewed_values(monkeypatch):
+    from cloakroom import gitcheck
+    lines = ["API_KEY=syntheticReviewed123 # pragma: allowlist secret", # pragma: allowlist secret
+             "API_KEY=syntheticUnreviewed456"] # pragma: allowlist secret
+    monkeypatch.setattr(gitcheck, "_added_files", lambda *args: {"fixture.py": lines})
+    found = gitcheck.git_added("unused", [], None, {"always": [], "allow": []}, float("inf"))
+    assert found == [("fixture.py", "", "SECRET")]
+    lines[:] = ["API_KEY='syntheticValue # pragma: allowlist secret'"] # pragma: allowlist secret
+    assert gitcheck.git_added("unused", [], None, {"always": [], "allow": []}, float("inf"))
+
+
 def test_example_key_and_pii_only_allowed(repo, monkeypatch, capsys):
     assert _write(repo / "README.md", "Set OPENAI_API_KEY=sk-your-key-here\n", repo, monkeypatch, capsys) is None
     run_hook("post", {"session_id": "c", "tool_name": "Read",

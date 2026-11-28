@@ -15,18 +15,21 @@ class Busy(OSError):
 @contextlib.contextmanager
 def locked(path: str | os.PathLike, seconds: float | None = None):
     """Hold path (a lock file, made when missing) until the block ends: one process and one thread at a time.
-    seconds: the longest to wait for it, then Busy (a hook must answer before its agent stops waiting, and callers
-    fail closed on the error); None waits as long as it takes. Windows: after 2 seconds of trying the block runs
-    without the lock, as before."""
+    seconds: the longest to wait for it, then Busy. None waits until the lock is acquired on every platform."""
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    acquired = False
     try:
         if os.name == "nt":
             import msvcrt
-            for _ in range(200):
+            end = None if seconds is None else time.monotonic() + seconds
+            while True:
                 try:
                     msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    acquired = True
                     break
                 except OSError:
+                    if end is not None and time.monotonic() >= end:
+                        raise Busy("the local store is held by another process") from None
                     time.sleep(0.01)
         else:
             import fcntl
@@ -44,7 +47,7 @@ def locked(path: str | os.PathLike, seconds: float | None = None):
                         time.sleep(0.01)
         yield
     finally:
-        if os.name == "nt":
+        if os.name == "nt" and acquired:
             with contextlib.suppress(OSError):
                 os.lseek(fd, 0, 0)
                 msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)

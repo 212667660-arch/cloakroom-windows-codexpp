@@ -70,6 +70,11 @@ SECRET_RULES = [
 ]
 
 PII_RULES = [
+    ("cn-mobile", "PHONE", r"(?<!\d)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)", 0, None),
+    ("cn-id", "ACCOUNT", r"(?<!\d)[1-9]\d{5}(?:18|19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)", 0, None),
+    ("cn-person", "PERSON", r"(?:姓名|联系人|收件人)[\s\"']*[:：=][\s\"']*([^\n\r,，;；\"'<>]{2,30})", 1, None),
+    ("cn-address", "ADDRESS", r"(?:家庭住址|联系地址|收货地址|住址|地址)[\s\"']*[:：=][\s\"']*([^\n\r;；\"'<>]{3,120})", 1, None),
+    ("cn-password", "SECRET", r"(?:密码|口令|密钥|访问令牌|刷新令牌)[\s\"']*[:：=][\s\"']*([^\s\"',，;；<>]{1,200})", 1, None),
     ("email", "EMAIL", r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", 0, None),
     ("phone", "PHONE", r"(?<![\w.:-])(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?![\w-])", 0, None),
     # the label stands alone (not "passport photo"); 6 to 9 letters and digits, at least one digit

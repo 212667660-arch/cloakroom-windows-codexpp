@@ -13,7 +13,7 @@ import hmac
 import json
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__, config, crypto, dashboard, engine, filelog, handoff
@@ -103,6 +103,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": str(e)})
         if not self._authorized():
             return self._send(403, {"error": "forbidden"})
+        if self.path == "/shutdown":
+            self._send(200, {"ok": True})
+            Thread(target=self.server.shutdown, daemon=True).start()
+            return
         if self.path == "/dashboard/code":
             return self._send(200, {"code": dashboard.new_code()})
         try:
@@ -120,7 +124,8 @@ class Handler(BaseHTTPRequestHandler):
                     files = filelog.known(req.get("roots") or [], req.get("read") or "") if req.get("roots") else None
                     with engine.time_limit(None if stop is None else stop - time.monotonic()):
                         r = engine.mask(req["text"], vault, req.get("mode") or self.server.mode, cfg["allow"],
-                                        cfg["always"], bool(req.get("ocr")), files)
+                                        cfg["always"], bool(req.get("ocr")), files, strict=bool(cfg.get("strict_detection")),
+                                        protections=cfg.get("protections"))
                     return self._send(200, {"text": r.text, "mode": r.mode, "masked": r.masked, "skipped": r.skipped})
                 if self.path == "/restore":
                     text, unknown = vault.restore(req["text"])
@@ -143,4 +148,7 @@ def serve():
     if cfg["mode"] == "full":
         engine.load_model()  # load once at start; raises ModelUnavailable if extras are missing
         engine.mask("warm up")
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()

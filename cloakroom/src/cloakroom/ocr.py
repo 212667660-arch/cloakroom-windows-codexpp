@@ -14,6 +14,7 @@ from pathlib import Path
 
 RENDER_SCALE = 2.0  # 144 dpi: small print stays readable, a page renders in well under a second
 _ENGINE = []
+_ENGINE_LOCK = threading.Lock()
 
 
 class OCRError(RuntimeError):
@@ -32,6 +33,11 @@ def available() -> bool:
 
 
 def _engine():
+    with _ENGINE_LOCK:
+        return _load_engine()
+
+
+def _load_engine():
     if not _ENGINE:
         import logging
 

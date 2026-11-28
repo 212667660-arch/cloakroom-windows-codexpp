@@ -1,39 +1,38 @@
-# Security
+# 安全边界
 
-## Design boundary
+用户输入经过 Codex++ 的 `agent/pre-step` 和 `codex/request`，扩展后台通过常驻 Python worker 调用 Cloakroom。工具执行前后的处理经过 Codex 用户级原生 Hooks。Direct 保留原有供应商连接。
 
-The security path is:
+真实值仅进入本地检测器和加密 Vault。Windows 使用现有 Credential Manager/DPAPI 支持，测试使用临时随机密钥。占位符带签名，恢复必须通过 Vault 验证。Windows 锁竞争超过预算时抛错，防止无锁写入破坏映射。
 
-`Codex++ Direct -> Codex process -> Codex user-level hooks.json -> cloakroom.exe -> local detection/Vault`
+## 异常行为
 
-Codex++ extension tool pipelines are management helpers, not the security
-boundary. CodexPlusPlus logs an extension hook failure and continues, so this
-project does not rely on that pipeline to block sensitive data.
+自动输入检查在 3.5 秒内返回，短于 Codex++ 中间件默认 5 秒期限。检测失败时发送提示文字，原文留在本机。worker 的 3.8 秒请求超时会终止子进程并清理待处理请求。OCR 后台预热，刚启动或大型附件仍可能超时。
 
-## Data that must never enter Git
+Codex++ 中间件在超时、熔断或扩展未加载时可能放行原请求。原生 UserPromptSubmit 提供独立复核，但接口只能接受或拒绝。新 Hook 哈希需要用户信任，未受信任时 Codex 会跳过。扩展和 Hooks 必须同时正常。
 
-- API keys, access tokens, refresh tokens, passwords, private keys
-- `.env` files with real values
-- Codex `auth.json`, `config.toml` account state, or session transcripts
-- Cloakroom Vault files, vault keys, handoff data, or real event logs
-- Real test records containing personal data
+输入增加严格规则检查。工具结果默认沿用上游公共示例豁免，以保留开发所需源码。`strict_detection` 可调整工具检测，升级保留用户已有值。Fail Closed 固定启用，面板提供各项检测与恢复开关。
 
-The local installer may edit the current user's Codex hooks and Codex++
-extension inventory. It backs up files before changing them. Uninstalling the
-bridge removes its own hook entries and leaves Vault/user data intact.
+## 覆盖与限制
 
-## Current limitations
+| 路径 | 当前证据与限制 |
+| --- | --- |
+| 桌面输入 | 真实 Codex++ 到本地模型 fixture 的文本请求已核验 |
+| 图片附件 | 真实桌面 localImage 请求已核验，原图片替换为 OCR 脱敏文字 |
+| PDF、文本附件 | 常驻 worker 本机测试通过，桌面 PDF 上传未单独核验 |
+| PowerShell 读取与写回 | 真实 Codex 的三个模型请求和恢复通过 |
+| CMD、MCP、异常输出 | Python/适配器测试覆盖，外部 MCP 未逐个实际联调 |
+| 编码、分片输出 | 已知片段及 Base64 保留周围文字，od/hex/reverse 后备检查可能替换整个字段或仅保留解码视图 |
+| 长时间进程 | PostToolUse 前流出的中间输出可能绕过检查 |
+| 服务端 Web Search | 本地 Hook 无法检查服务端执行过程 |
+| 远程附件和未知格式 | 不下载远程附件，无法检查时替换为提示文字 |
+| 全局覆盖 | 同一用户配置下多项目共享，其他 CODEX_HOME 和客户端需单独验证 |
 
-- Codex requires the user to trust new hook hashes once in `/hooks`.
-- Rules mode does not identify arbitrary personal names. Full local-model
-  detection requires the model extra and local model download.
-- Codex's server-side web search is outside local hooks.
-- Long-running Codex commands that return partial output before PostToolUse
-  remain a documented Cloakroom limitation.
-- Images, PDFs, MCP, failed commands, and write restoration inherit the
-  upstream Cloakroom coverage and limits recorded in `docs/SOURCE_AUDIT.md`.
-- Codex++ can update its UI internals. Native hooks remain independent of that
-  UI, but the management extension must be retested against each Codex++ API.
+规则、模型和 OCR 均可能漏检。全新 Windows、无 Python 首次联网安装、完整退出重启后的持久状态仍需对应环境验证。
 
-This is not a compliance certification and not a substitute for Codex's
-sandbox, OS permissions, or credential rotation.
+## Git 数据要求
+
+禁止提交真实密钥、Token、密码、私钥、用户配置、Vault、会话、日志、模型缓存和真实测试资料。`.env.example` 使用虚构值。扫描包含已跟踪与新增源文件，保留上游测试数据和检测规则的既有豁免，合成高熵测试值带注释。
+
+远程仓库保持 Private。2026-11-28 开启 Secret Scanning 的 API 请求返回 HTTP 422，功能不可用。本地扫描和 Actions 继续运行。
+
+提交扫描与原生 Git 检查均支持行尾的显式 pragma: allowlist secret 注释，供已核验的合成样本和公开 UI 标签使用。未标注的检测值继续拦截，字符串内部的伪造注释不能豁免。新增回归检查覆盖此边界。

@@ -1,9 +1,16 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot)
+    [string]$RepoRoot = "",
+    [string]$CodexExe = "",
+    [switch]$Offline
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
+if (-not $CodexExe) {
+    $app = Get-AppxPackage OpenAI.Codex | Select-Object -First 1
+    $CodexExe = if ($app) { Join-Path $app.InstallLocation "app\resources\codex.exe" } else { (Get-Command codex.exe).Source }
+}
 $repo = [System.IO.Path]::GetFullPath($RepoRoot)
 $base = Join-Path (Join-Path $repo "work") ("direct e2e 中文 " + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $workspace = Join-Path $base "workspace"
@@ -34,6 +41,8 @@ New-Item -ItemType Directory -Force -Path $workspace | Out-Null
     -CodexHome $codexHome `
     -CodexPlusHome $codexPlusHome `
     -SkipExtension `
+    -SkipOcr `
+    -Offline:$Offline `
     -NoPersistPath
 if ($LASTEXITCODE -ne 0) { throw "Isolated installation failed." }
 
@@ -102,7 +111,9 @@ supports_websockets = false
         )
         [Environment]::SetEnvironmentVariable($testApiVariable, "local-test-only", "Process")
         $env:PATH = "$hookBin;$env:PATH"
-        $codexOutput = & codex exec `
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        $codexOutput = & $CodexExe exec `
             --skip-git-repo-check `
             --dangerously-bypass-hook-trust `
             --dangerously-bypass-approvals-and-sandbox `
@@ -110,6 +121,7 @@ supports_websockets = false
             -C $workspace `
             "Read secret.txt and report its contents." 2>&1
         $codexStatus = $LASTEXITCODE
+        $ErrorActionPreference = $previousPreference
         $codexOutput | Set-Content -LiteralPath $codexOut
         if ($codexStatus -ne 0) {
             throw "codex exec failed; see $codexOut and $codexErr"

@@ -1,61 +1,39 @@
-# Source audit
+# 源码审计
+
+2026-11-28 复核本机获取的 Cloakroom 1.5.0 和 Codex++ 2.8.0，固定提交见 UPSTREAM.md。
 
 ## Cloakroom
 
-The retrieved source is Cloakroom 1.5.0 at
-`21c1631d4ff7fb4d38938e0b447bbf26c2b3d50c`.
-
-| Concern | Source |
+| 功能 | 文件与入口 |
 | --- | --- |
-| Detection entry | `cloakroom/src/cloakroom/hook.py`, `handle()` |
-| Secret and PII rules | `cloakroom/src/cloakroom/rules.py`, `engine.py` |
-| Local model | `cloakroom/src/cloakroom/engine.py`, `onnx_backend.py` |
-| Encrypted vault | `cloakroom/src/cloakroom/vault.py`, `crypto.py` |
-| Signed placeholders | `cloakroom/src/cloakroom/vault.py`, `PLACEHOLDER`, `_tag()`, `lookup()` |
-| Codex hook adapter | `cloakroom/src/cloakroom/agents.py`, `request()`, `codex_answer()` |
-| Hook installer | `cloakroom/src/cloakroom/agents.py`, `install_codex()`, `_strip()` |
-| Fail closed on hook failure | `cloakroom/src/cloakroom/hookentry.py`, `closed()`, `run()` |
-| Windows launcher | `cloakroom/plugin/scripts/hook.ps1` |
-| Known Codex limits | `cloakroom/docs-LIMITS.md`, section `Codex` |
+| Hook 与工具结果 | `cloakroom/src/cloakroom/hook.py` 的 handle()、_encoded_check() |
+| 检测器 | engine.py 的 detect()、mask()，rules.py 的 SECRET_RULES/PII_RULES |
+| 本地模型 | engine.py、onnx_backend.py |
+| Vault 与签名 | vault.py 的 Vault、lookup()、restore()，crypto.py |
+| 本地服务 | client.py 的 mask()，daemon.py 的 Handler |
+| Codex 适配和安装 | agents.py 的 request()、codex_answer()、install_codex() |
+| 异常回复 | hookentry.py 的 closed()、run() |
+| Windows 锁与写入 | store.py 的 locked()、write_atomic() |
+| 媒体 | media.py 的 pdf_text()，ocr.py 的 _engine()、image_text() |
+| 新输入 worker | bridge.py 的 main()、mask_messages() |
 
-Upstream already includes Windows-specific vault, file locking, BOM handling,
-and PowerShell launcher work. The observed blockers were the explicit refusal
-in `agents.install()` and Codex registration using a POSIX fallback. The port
-adds `commandWindows` to every registered handler, keeps a pre-install backup,
-and allows the Codex installer on Windows. Gemini and Cursor remain blocked.
+上游已有 Windows Vault、PowerShell 启动器与 DLL 目录支持。此前已适配 Windows Codex 注册和 commandWindows。本次修复 Windows 文件锁无锁放行、测试启动器污染、片段尾缀泄漏、占位符名称冲突和输入元数据。
 
-## CodexPlusPlus
+## Codex++ 2.8.0
 
-The researched source is `7b413c0ecdbc12fbec25459495d3ccf6e9ea8878`.
-The installed test host is Codex++ 1.8.0.
-
-| Concern | Source |
+| 功能 | 上游源码位置 |
 | --- | --- |
-| Extension manifest and API | `EXTENSIONS.md` |
-| Windows extension directory | `crates/codex-plus-core/src/user_scripts.rs`, `default_user_scripts_config_dir()` |
-| Extension manager lifecycle | `crates/codex-plus-core/src/user_scripts.rs`, `UserScriptManager` |
-| Tool pipeline | `crates/codex-plus-core/src/extension_gateway.rs` and `extension_hooks.rs` |
-| Direct mode profile | `crates/codex-plus-core/src/relay_config.rs`, `RelayMode` |
-| Codex launch | `crates/codex-plus-core/src/launcher.rs` |
-| Persistent extension backend | `EXTENSIONS.md`, section `常驻后台` |
+| 扩展清单与接口 | EXTENSIONS.md |
+| 用户目录与生命周期 | crates/codex-plus-core/src/user_scripts.rs 的 UserScriptManager、default_user_scripts_config_dir() |
+| RPC 改写 | assets/inject/renderer-inject/91-extension-rpc.js 的 codexPlusRpcProcessTurn()、codexPlusRpcPlanSendRequest() |
+| 桌面会话操作 | 91-extension-runtime.js 的 codexPlusSessionsCall() |
+| Provider 路由 | 30-service-tier.js 的 applyCodexRemoteSessionProviderOverride() |
+| 原生启动与请求 | crates/codex-plus-core/src/launcher.rs |
+| Direct 配置 | relay_config.rs 与 settings 中的 RelayMode |
+| Gateway 工具流水线 | extension_gateway.rs、extension_hooks.rs |
 
-`preExecute` and `execute` are dispatched through Codex `PreToolUse` hooks.
-`postExecute` and executed-result substitution run on the gateway request side.
-The dispatch path logs extension-hook errors and continues. Consequently the
-bridge uses native Codex hooks for enforcement and the extension backend only
-for status, diagnostics, and fixed install/uninstall commands.
+输入链路为 renderer 的 agent/pre-step 或 codex/request，经 backend 的 mask 调用本机 cloakroom.bridge，再由原 app-server 发送改写请求。原生 UserPromptSubmit 只能接受或拒绝，扩展负责输入自动改写。
 
-## Runtime evidence
+RPC 中间件默认五秒超时，熔断时会放行。renderer 在 3500 ms 返回替代文字，worker 在 3800 ms 清理，仍依赖扩展正常加载。
 
-Observed on the target machine before installation:
-
-- Windows 11 Chinese edition
-- Codex CLI 0.149.0
-- Codex desktop 26.1120.6357.0
-- Codex++ 1.8.0 at `E:\Codex++\codex-plus-plus.exe`
-- uv 0.11.12
-- existing Codex++ user scripts were present and must be preserved
-- no existing `~/.codex/hooks.json` was found
-
-The current OpenAI Hooks documentation supports `commandWindows`, a Windows-only
-command override. The source now emits that field for all four Codex events.
+文件与命令结果走原生 PostToolUse，恢复走 PreToolUse。Direct 保留。真实桌面 fixture 已核验 turn/start 文本与 localImage，适配器测试覆盖 turn/steer。升级 Codex 或 Codex++ 后应重新验证。

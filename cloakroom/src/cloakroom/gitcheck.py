@@ -268,6 +268,12 @@ def git_added(repo: str, argvs: list[list[str]], vault: Vault | None, cfg: dict,
         hits, _ = engine.detect(text, "rules", cfg["allow"], always, known=known)
         for f in hits:
             if f.kind in COMMIT_KINDS:
+                start = text.rfind("\n", 0, f.start) + 1
+                end = text.find("\n", f.start)
+                end = len(text) if end < 0 else end
+                reviewed = re.search(r"(?:#|//)\s*pragma:\s*allowlist\s+secret\s*$", text[start:end])
+                if reviewed and f.end <= start + reviewed.start():
+                    continue
                 found.append((name, vault.by_value.get(f.value(text), "") if vault else "", f.kind))
     return found
 

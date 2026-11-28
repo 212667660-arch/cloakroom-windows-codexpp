@@ -42,7 +42,8 @@ def test_short_known_value_spaced_out_still_withheld(monkeypatch, capsys):
     out = run_hook("post", {"session_id": "b", "tool_name": "Bash", "tool_input": {"command": "od -c x"},
                             "tool_response": {"stdout": "0000000   l   i   t   e   l   l   m\n", "stderr": ""}},
                    monkeypatch, capsys)
-    assert "withheld" in out["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    masked = out["hookSpecificOutput"]["updatedToolOutput"]["stdout"]
+    assert "masked sensitive fragment" in masked and "l   i" not in masked
 
 
 def test_commit_hold_names_only_files_the_add_stages(repo, monkeypatch, capsys):

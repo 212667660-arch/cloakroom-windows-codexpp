@@ -17,8 +17,9 @@
     const statusLabel = () => {
       if (!status) return "读取中";
       if (!status.executable) return "未安装";
-      if (status.hooksInstalled) return "已保护";
-      return "未启用";
+      if (!status.protections?.enabled) return "已暂停";
+      if (!status.ready) return "安全降级";
+      return status.hooksInstalled ? "自动脱敏就绪" : "Hooks 待修复";
     };
 
     const renderBadge = () => {
@@ -48,7 +49,7 @@
       banner.append(
         node("strong", statusLabel()),
         node("span", status?.hooksInstalled
-          ? "Codex 原生 Hooks 已注册到用户级配置"
+          ? status.hookTrust
           : "原生 Hooks 尚未启用"),
       );
       root.append(banner);
@@ -63,7 +64,10 @@
           row("Cloakroom", status.version || "未知"),
           row("Codex", status.codexVersion || "未知"),
           row("检测模式", status.mode || "未知"),
+          row("连接模式", status.connectionMode || "未知"),
+          row("Vault", status.vault || "未知"),
           row("服务", status.service || "未运行"),
+          row("附件 OCR", status.ocr || "未知"),
           row("Hooks", `${status.hookCount}/4`),
           row("Windows 覆盖", status.windowsHooks ? "已启用" : "缺失"),
           row("今日脱敏", status.events?.maskedToday ?? 0),
@@ -108,6 +112,37 @@
       });
       actions.append(toggle, diagnose);
       root.append(actions);
+      if (status?.executable) {
+        const features = node("div", "", "ckwb-grid");
+        for (const [name, label] of Object.entries({enabled: "全局自动保护", secret: "Secret 检测", pii: "PII 检测", file: "文件读取", command: "命令输出", mcp: "MCP 输出", restore: "写入恢复"})) { // pragma: allowlist secret
+          const line = node("label", "", "ckwb-kv");
+          const input = node("input");
+          input.type = "checkbox";
+          input.checked = status.protections?.[name] !== false;
+          input.disabled = busy;
+          input.addEventListener("change", async () => {
+            busy = true;
+            try {
+              await ctx.backend.call(name === "enabled" ? "setProtection" : "setFeature", { name, enabled: input.checked });
+              await refresh();
+            } catch { ctx.toast("设置更新失败，请重新诊断。", { type: "error" }); }
+            finally { busy = false; renderPage(); }
+          });
+          line.append(node("span", label), input);
+          features.append(line);
+        }
+        features.append(row("Fail Closed", "固定启用"));
+        root.append(features);
+        const exportButton = node("button", "导出脱敏诊断", "ckwb-button");
+        exportButton.addEventListener("click", async () => {
+          try { const result = await ctx.backend.call("exportDiagnostics"); ctx.toast(`诊断已保存到 ${result.file}`); }
+          catch { ctx.toast("诊断导出失败。", { type: "error" }); }
+        });
+        root.append(exportButton);
+        const logs = node("pre", (status.events?.recent || []).slice(0, 10)
+          .map((event) => `${event.time} ${event.type || "-"} ${event.operation} ${event.result}`).join("\n") || "暂无检查记录", "ckwb-path");
+        root.append(logs);
+      }
       root.append(node("p", status?.codexHome || "", "ckwb-path"));
       pageHost.append(root);
     };

@@ -94,7 +94,8 @@ def test_known_key_encoded_or_cut_short_still_never_reaches_codex(monkeypatch, c
     out = bash_post(f"TOKEN={encoded}", monkeypatch, capsys, command="base64 .env")
     assert out["decision"] == "block" and encoded not in out["reason"] and "PII_SECRET_" in out["reason"]
     out = bash_post(f"token starts {KEY[6:20]}", monkeypatch, capsys, command="cut -c 7-20 .env")
-    assert out["decision"] == "block" and out["reason"].startswith("[Cloakroom withheld this output")
+    assert out["decision"] == "block" and out["reason"].startswith("token starts ")
+    assert KEY[6:20] not in out["reason"] and KEY[16:20] not in out["reason"]
 
 
 def test_mcp_output_is_masked(monkeypatch, capsys):
@@ -295,6 +296,10 @@ def test_windows_tool_hook_forces_exit_2_when_the_program_cannot_start(tmp_path)
 
 
 # --- install / uninstall ---
+
+def test_windows_hook_launcher_is_isolated_from_the_real_install(tmp_path):
+    assert os.environ.get("CLOAKROOM_HOOK_BIN") == str(tmp_path / "hook-bin")
+
 
 def test_install_keeps_other_hooks_and_uninstall_removes_only_ours(tmp_path, monkeypatch):
     from cloakroom import agents

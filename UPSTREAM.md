@@ -5,7 +5,7 @@ This repository is an independent private derivative, not a GitHub fork.
 | Project | Upstream commit | Retrieved |
 | --- | --- | --- |
 | Cloakroom 1.5.0 | `21c1631d4ff7fb4d38938e0b447bbf26c2b3d50c` | 2026-11-26 |
-| CodexPlusPlus source | `7b413c0ecdbc12fbec25459495d3ccf6e9ea8878` | 2026-11-26 |
+| CodexPlusPlus 2.8.0 source | `9e8362903d686e7104bfa8d06cc8a881a0fee67c` | 2026-11-27 |
 
 Cloakroom is Apache-2.0. Its source is included under `cloakroom/` with its
 original `LICENSE`, `NOTICE`, and copyright notices. CodexPlusPlus is

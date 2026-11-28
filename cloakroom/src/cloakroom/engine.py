@@ -624,7 +624,8 @@ def _why_safe(f: rules.Finding, w: _Where, allow) -> str | None:
 
 
 def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False,
-           known: dict | None = None, files: dict | None = None) -> tuple[list[rules.Finding], list[tuple]]:
+           known: dict | None = None, files: dict | None = None, strict: bool = False,
+           protections: dict | None = None) -> tuple[list[rules.Finding], list[tuple]]:
     """Findings to mask, and findings skipped as safe (with the reason). ocr: the text came from OCR.
     known: {value: kind} of secrets already seen, matched plain and encoded (known_values).
     files: {value: kind} from the file log, matched plain."""
@@ -632,7 +633,9 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
         raise ValueError("mode must be 'full' or 'rules'")
     found = rules.scan(text)
     if mode == "full":
-        found += model_findings(text)
+        # Keep offsets while preventing the model from merging placeholders and labels into a new secret.
+        model_text = rules.OWN_PLACEHOLDER.sub(lambda match: " " * len(match.group()), text)
+        found += model_findings(model_text)
     own = [m.span() for m in rules.OWN_PLACEHOLDER.finditer(text)]
     own_starts = [a for a, _ in own]
     keep, skipped = [], []
@@ -652,7 +655,7 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
                 skipped.append((f.kind, f.source, rule_why))
                 continue
             f = rules.Finding(f.start, f.end, kind, f.source, f.keyed)
-        why = _why_safe(f, where, allow)
+        why = None if strict else _why_safe(f, where, allow)
         if not f.source.startswith("model:"):
             rule_verdict.setdefault((f.start, f.end), (f.kind, why))
         (skipped.append((f.kind, f.source, why)) if why else keep.append(f))
@@ -660,6 +663,8 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
         keep += [rules.Finding(m.start(), m.end(), "ACCOUNT", "ocr-digits") for m in OCR_DIGITS.finditer(text)
                  if not _covered(own, own_starts, m.start(), m.end())]
     keep = _unmerge_runs(text, keep)
+    if protections:
+        keep = [f for f in keep if protections.get("secret" if f.kind in ("SECRET", "PASSWORD") else "pii", True)]
     return _merge(keep + _repeats(text, keep)), skipped
 
 
@@ -761,11 +766,17 @@ def _repeats_one_pass(text: str, wanted: list[tuple[str, str]]) -> list[rules.Fi
 
 
 def mask(text: str, vault: Vault | None = None, mode: str = "full", allow=(), always=(), ocr: bool = False,
-         files: dict | None = None) -> Result:
+         files: dict | None = None, strict: bool = False, protections: dict | None = None) -> Result:
     vault = vault if vault is not None else Vault()
-    findings, skipped = detect(text, mode, allow, always, ocr, known_values(vault, always), files)
+    findings, skipped = detect(text, mode, allow, always, ocr, known_values(vault, always), files, strict, protections)
     out, last, masked = [], 0, []
     with vault.batch():  # one write of the session file for all of them (it was one per new value)
+        # Reserve names already present in source text before assigning a new value to a name.
+        for original in rules.OWN_PLACEHOLDER.finditer(text):
+            name = original.group()
+            kind, number = name.split("_")[1:3]
+            if name not in vault.by_placeholder and len(number) <= 12:
+                vault.counts[kind] = max(vault.counts.get(kind, 0), int(number))
         for f in findings:
             ph = vault.placeholder(f.value(text), f.kind, derived=f.source.startswith("known-"))
             out += [text[last:f.start], ph]

@@ -39,8 +39,8 @@ def _hex_dump(text: str) -> str:
     return "".join(out)
 
 
-def _base64_runs(text: str) -> str:
-    out = []
+def base64_parts(text: str):
+    """Yield source ranges and decoded printable base64 runs."""
     for m in _B64.finditer(text):
         s = m.group()
         try:
@@ -49,8 +49,11 @@ def _base64_runs(text: str) -> str:
             continue
         # real encoded text decodes to plain ASCII; random path or hash segments decode to binary or odd Unicode
         if raw and sum(32 <= b < 127 or b in (9, 10, 13) for b in raw) / len(raw) > 0.95:
-            out.append(raw.decode("ascii", "ignore"))
-    return "\n".join(out)
+            yield m.start(), m.end(), raw.decode("ascii", "ignore")
+
+
+def _base64_runs(text: str) -> str:
+    return "\n".join(value for _, _, value in base64_parts(text))
 
 
 def views(text: str, reverse: bool = False) -> list[str]:
@@ -68,23 +71,30 @@ def squeeze(s: str) -> str:
 FRAGMENT = 10  # a run this long from a known value counts, so truncated output (head, cut) is caught too
 
 
-def known_value_hit(text: str, values, as_typed: bool = False, runs: bool = True) -> bool:
+def known_value_spans(text: str, values, as_typed: bool = False, runs: bool = True):
     """Whitespace-insensitive check for any of the session's real values, or a 10+ character run of one.
     as_typed: text is the output itself, not a decoded view, so a short value counts only where spacing hides it;
     a copy as it is was the engine's call (shorter than KNOWN_MIN: left alone, too likely to turn up by chance).
     runs=False: whole values only."""
-    flat = squeeze(text)
+    positions = [i for i, char in enumerate(text) if not char.isspace()]
+    flat = "".join(text[i] for i in positions)
+    # ponytail: scan each known-value window, use indexed matching if large vaults dominate hook time.
     for v in values:
         v = squeeze(v)
         if len(v) < 6:
             continue
-        if len(v) <= FRAGMENT:
-            if v in flat and not (as_typed and len(v) < KNOWN_MIN and flat.count(v) == text.count(v)):
-                return True
+        if as_typed and len(v) < KNOWN_MIN and flat.count(v) == text.count(v):
             continue
-        if (any(v[i:i + FRAGMENT] in flat for i in range(len(v) - FRAGMENT + 1)) if runs else v in flat):
-            return True
-    return False
+        needles = {v[i:i + FRAGMENT] for i in range(len(v) - FRAGMENT + 1)} if runs and len(v) > FRAGMENT else {v}
+        for needle in needles:
+            start = flat.find(needle)
+            while start >= 0:
+                yield positions[start], positions[start + len(needle) - 1] + 1
+                start = flat.find(needle, start + 1)
+
+
+def known_value_hit(text: str, values, as_typed: bool = False, runs: bool = True) -> bool:
+    return next(known_value_spans(text, values, as_typed, runs), None) is not None
 
 
 # Known secrets in encoded form. Rather than decode every base64-looking run (false alarms), each known value is
