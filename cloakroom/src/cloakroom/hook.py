@@ -156,7 +156,7 @@ def _egress_hold(command: str, session: str, vault: Vault, powershell: bool, mon
         found.append(f"a literal token in an {where}" if where[0].lower() in "aeioux" else
                      f"a literal token in a {where}")
         _FOUND.append(("", "SECRET"))
-    keys, _ = engine.detect(command, "rules", cfg["allow"], cfg["always"])
+    keys, _ = engine.detect(command, "rules", cfg["allow"], cfg["always"], protections=cfg.get("protections"))
     for f in keys:
         if f.kind not in ("SECRET", "PASSWORD") or any(a < f.end and f.start < b for a, b in spans):
             continue
@@ -377,8 +377,10 @@ def _encoded_check(new, data: dict, session: str, roots: list[str]):
     # Encoded output (od -c, xxd, base64, rev...) can carry values the detectors can't read: decode and re-check
     # each text field, and replace only the fields that hit (structural fields must stay as they are).
     # dates are left out: a fragment like "Oct 11 12:16" repeats harmlessly across a file listing or a log
+    cfg = config.load()
+    selected = set(cfg.get("privacy", {}).get("types", [])) | {"SECRET", "PASSWORD", "CUSTOM"}
     known = {v: ph.split("_")[1] for ph, v in Vault(config.vault_path(session)).by_placeholder.items()
-             if "_DATE_" not in ph}
+             if "_DATE_" not in ph and ("privacy" not in cfg or ph.split("_")[1] in selected)}
     # in the output as typed, a 10-character run counts for keys and numbers (head, cut); an email's or a name's run
     # sits in plain text the engine already judged ("sam.x@quillmere.net" known, "sam.x@example.com" shown)
     secrets = [v for v, k in known.items() if k in engine.KNOWN_KINDS]
@@ -392,6 +394,8 @@ def _encoded_check(new, data: dict, session: str, roots: list[str]):
                         *decode.known_value_spans(text, known, as_typed=True, runs=False)])
         merged = []
         for start, end in spans:
+            if engine.code_expression(text, start, text[start:end]):
+                continue
             if merged and start <= merged[-1][1]:
                 merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
             else:
@@ -813,7 +817,7 @@ def _commit_check(tool: str, args: dict, original: dict, cwd: str, vault: Vault)
         text = _written_text(tool, args)
         known = {v: k for v, k in engine.known_values(vault, cfg["always"]).items() if k in COMMIT_KINDS}
         always = [(e, k) for e, k in cfg["always"] if k in COMMIT_KINDS]
-        hits, _ = engine.detect(text, "rules", cfg["allow"], always, known=known)
+        hits, _ = engine.detect(text, "rules", cfg["allow"], always, known=known, protections=cfg.get("protections"))
         for f in hits:
             ph = vault.by_value.get(f.value(text), "")
             if f.kind in COMMIT_KINDS and not (ph and any(ph == p for p, _, _ in found)):
@@ -946,9 +950,9 @@ def _site_hold(hosts: list[str], key: str, tool: str, args: dict, session: str, 
     if parts:
         kinds = set()
         if tool in SHELL_TOOLS:  # a web or MCP call's person kinds are already denied below; only the username is new
-            found, _ = engine.detect(parts, "rules", cfg["allow"], cfg["always"])  # no vault: nothing is stored
+            found, _ = engine.detect(parts, "rules", cfg["allow"], cfg["always"], protections=cfg.get("protections"))
             kinds |= {f.kind for f in found} & egress.PERSON_KINDS
-        if egress.has_username(parts):
+        if "USERNAME" in cfg["privacy"]["types"] and egress.has_username(parts):
             kinds.add("USERNAME")
         if kinds:
             _FOUND.extend(("", k) for k in sorted(kinds))
@@ -1062,7 +1066,8 @@ def _pre_holds(data: dict, tool: str, args: dict, cwd: str, session: str, vault:
             token = _commit_check(tool, args, args, cwd, vault) if tool in WRITE_TOOLS else None
             return token if token and token is not _DRY_DENY else held
 
-    money_why = money.reason(tool, args, SHELL_TOOLS, config.load())
+    cfg = config.load()
+    money_why = money.reason(tool, args, SHELL_TOOLS, cfg) if cfg["privacy"]["level"] == "highest" else ""
     if tool in SHELL_TOOLS:
         held = _egress_hold(args.get("command", ""), session, vault, powershell, money_why)
         if held:
@@ -1232,7 +1237,8 @@ def _prompt_rules_only(data: dict, why: str) -> dict:
     is still blocked, and otherwise let the prompt through with a warning instead of locking the user out."""
     try:
         cfg = config.load()
-        r = engine.mask(data.get("prompt", ""), mode="rules", allow=cfg["allow"], always=cfg["always"])
+        r = engine.mask(data.get("prompt", ""), mode="rules", allow=cfg["allow"], always=cfg["always"],
+                        protections=cfg.get("protections"))
     except Exception:
         return fail_closed("prompt", why, data)
     if r.masked:
@@ -1260,7 +1266,10 @@ def _model_fallback(event: str, data: dict):
 def handle(event: str, data: dict) -> dict | None:
     client.start_clock(event)  # the agent's time limit for this hook: every call to the service shares it
     try:
-        return _handle(event, data)
+        from . import privacy
+        with privacy.scope(os.path.abspath(data.get("cwd") or os.getcwd())):
+            privacy.note_session(str(data.get("session_id", "default")), privacy.current_project())
+            return _handle(event, data)
     finally:
         client.stop_clock()
 

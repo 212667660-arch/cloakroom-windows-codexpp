@@ -6,6 +6,7 @@
     let pageHost = null;
     let slotHost = null;
     let busy = false;
+    let editing = false;
 
     const node = (tag, text, className) => {
       const item = document.createElement(tag);
@@ -27,7 +28,7 @@
       slotHost.replaceChildren();
       const badge = node("span", "", "ckwb-badge");
       badge.dataset.state = status?.hooksInstalled ? "ok" : status?.executable ? "idle" : "error";
-      badge.append(node("span", "Cloakroom"), node("strong", statusLabel()));
+      badge.append(node("span", "Cloakroom"), node("strong", status?.privacy?.label || statusLabel()));
       badge.title = "Cloakroom Windows Bridge";
       slotHost.append(badge);
     };
@@ -64,6 +65,8 @@
           row("Cloakroom", status.version || "未知"),
           row("Codex", status.codexVersion || "未知"),
           row("检测模式", status.mode || "未知"),
+          row("保护等级", status.privacy?.label || "读取中"),
+          row("生效规则", `核心凭据 + ${(status.privacy?.types || []).join("、") || "无额外类型"} + ${status.privacy?.custom_count || 0} 条自定义`),
           row("连接模式", status.connectionMode || "未知"),
           row("Vault", status.vault || "未知"),
           row("服务", status.service || "未运行"),
@@ -114,7 +117,7 @@
       root.append(actions);
       if (status?.executable) {
         const features = node("div", "", "ckwb-grid");
-        for (const [name, label] of Object.entries({enabled: "全局自动保护", secret: "Secret 检测", pii: "PII 检测", file: "文件读取", command: "命令输出", mcp: "MCP 输出", restore: "写入恢复"})) { // pragma: allowlist secret
+        for (const [name, label] of Object.entries({restore: "写入恢复"})) {
           const line = node("label", "", "ckwb-kv");
           const input = node("input");
           input.type = "checkbox";
@@ -131,8 +134,12 @@
           line.append(node("span", label), input);
           features.append(line);
         }
-        features.append(row("Fail Closed", "固定启用"));
+        features.append(row("核心凭据检查", "所有等级始终启用"));
+        features.append(row("检查失败", status.privacy?.failure === "hide" ? "隐藏受影响内容" : "继续发送并提醒，可能未脱敏"));
         root.append(features);
+        const settings = node("div");
+        root.append(settings);
+        renderPrivacy(settings);
         const exportButton = node("button", "导出脱敏诊断", "ckwb-button");
         exportButton.addEventListener("click", async () => {
           try { const result = await ctx.backend.call("exportDiagnostics"); ctx.toast(`诊断已保存到 ${result.file}`); }
@@ -161,8 +168,85 @@
         };
       }
       renderBadge();
-      renderPage();
+      if (!editing) renderPage();
     };
+
+    async function renderPrivacy(host) {
+      const title = node("h3", "保护等级与自定义规则");
+      const project = node("input");
+      project.placeholder = "留空使用全局设置，或填写项目绝对目录";
+      project.setAttribute("aria-label", "项目目录");
+      const load = node("button", "加载此范围");
+      const form = node("div");
+      const note = node("p");
+      host.append(title, project, load, form, note);
+      project.addEventListener("input", () => { editing = true; });
+      const call = async (method, params) => {
+        try { return await ctx.backend.call(method, params); }
+        catch (error) { note.textContent = String(error.message || error); throw error; }
+      };
+      const show = async () => {
+        const policy = await call("privacySettings", { project: project.value.trim() });
+        const selectedProject = project.value.trim();
+        form.replaceChildren();
+        note.textContent = policy.source ? `生效项目规则 ${policy.source}` : "当前继承全局规则";
+        const level = node("select");
+        level.setAttribute("aria-label", "保护等级");
+        for (const [value, label] of Object.entries(policy.levels)) {
+          const option = node("option", label);
+          option.value = value;
+          level.append(option);
+        }
+        level.value = policy.level;
+        const types = node("div", "", "ckwb-grid");
+        for (const kind of policy.available_types) {
+          const label = node("label", kind);
+          const input = node("input");
+          input.type = "checkbox";
+          input.value = kind;
+          input.checked = policy.types.includes(kind);
+          label.prepend(input);
+          types.append(label);
+        }
+        level.onchange = () => {
+          for (const input of types.querySelectorAll("input")) input.checked = level.value === "highest";
+        };
+        const keywords = node("textarea");
+        keywords.value = policy.keywords.join("\n");
+        keywords.setAttribute("aria-label", "需要保护的关键词，每行一条");
+        keywords.placeholder = "需要保护的关键词，每行一条";
+        const patterns = node("textarea");
+        patterns.value = policy.patterns.join("\n");
+        patterns.setAttribute("aria-label", "自定义正则规则，每行一条");
+        patterns.placeholder = "自定义正则规则，每行一条";
+        const failure = node("select");
+        failure.setAttribute("aria-label", "检查失败时的处理方式");
+        for (const [value, label] of [["send", "检查失败仍发送并提醒，可能未脱敏"], ["hide", "检查失败隐藏受影响内容并提醒"]]) {
+          const option = node("option", label);
+          option.value = value;
+          failure.append(option);
+        }
+        failure.value = policy.failure;
+        const save = node("button", "保存并立即生效");
+        const inherit = node("button", "删除此项目设置，继承上级规则");
+        inherit.disabled = !selectedProject;
+        const values = () => ({ level: level.value, types: [...types.querySelectorAll("input:checked")].map(i => i.value),
+          keywords: keywords.value.split(/\r?\n/).filter(s => s.trim()), patterns: patterns.value.split(/\r?\n/).filter(s => s.trim()), failure: failure.value });
+        const update = async (remove) => {
+          await call("savePrivacy", { project: selectedProject, policy: values(), inherit: remove });
+          editing = false;
+          await refresh();
+          ctx.toast("隐私规则已保存并立即生效");
+        };
+        save.onclick = () => update(false).catch(() => {});
+        inherit.onclick = () => update(true).catch(() => {});
+        form.oninput = () => { editing = true; };
+        form.append(level, node("p", "核心凭据始终检查。下列类型可按需选择，自定义内容在本机加密保存。"), types,
+          keywords, patterns, failure, save, inherit);
+      };
+      load.onclick = () => show().catch(() => {});
+      await show().catch(() => {});
+    }
 
     ctx.registerPage(
       {
@@ -208,10 +292,20 @@
 
     ctx.setInterval(refresh, 30_000);
     ctx.effect(() => {
+      const update = (event) => {
+        if (status) status.privacy = { ...status.privacy, ...event.detail };
+        renderBadge();
+      };
+      window.addEventListener("cloakroom-privacy-state", update);
+      return () => window.removeEventListener("cloakroom-privacy-state", update);
+    });
+    ctx.effect(() => {
       const style = document.createElement("style");
       style.id = "codex-plus-ext-cloakroom-windows-bridge-style";
       style.dataset.codexPlusExt = "cloakroom-windows-bridge";
       style.textContent = `
+        .ckwb-page input:not([type=checkbox]), .ckwb-page textarea, .ckwb-page select {display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:8px;color:inherit;background:transparent;border:1px solid #8886;border-radius:6px}
+        .ckwb-page textarea {min-height:70px}
         .ckwb-badge{display:inline-flex;align-items:center;gap:8px;padding:3px 8px;border:1px solid var(--codex-plus-border,#5558);border-radius:6px;font-size:11px;color:var(--codex-plus-text,#ddd);background:var(--codex-plus-bg-elevated,#2224)}
         .ckwb-badge strong{font-weight:600;color:var(--codex-plus-text-secondary,#aaa)}
         .ckwb-badge[data-state="ok"] strong{color:#2f9e74}

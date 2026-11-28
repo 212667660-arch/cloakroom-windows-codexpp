@@ -11,14 +11,12 @@ process.env.CLOAKROOM_PYTHON ||= path.resolve(".venv/Scripts/python.exe");
 process.env.CLOAKROOM_MODE = "rules";
 process.env.CLOAKROOM_VAULT_KEY = crypto.randomBytes(32).toString("base64");
 const worker = createWorker();
-const listeners = new Map();
 const interceptors = new Map();
 let fail = false;
 const notifications = [];
 const ctx = {
   backend: { call: (method, params) => fail ? Promise.reject(new Error("private internal error"))
     : worker.request(method === "health" ? "status" : method, params) },
-  on: (name, handler) => listeners.set(name, handler),
   intercept: (name, handler) => interceptors.set(name, handler),
   toast: (...args) => notifications.push(args),
 };
@@ -26,29 +24,39 @@ vm.runInNewContext(fs.readFileSync("extension/cloakroom-windows-bridge/auto-send
   window: { codexPlus: { extension: (fn) => fn(ctx) } }, setTimeout, clearTimeout,
 });
 try {
-  const email = "privacy-fixture@quillmere.net";
-  const raw = [{ role: "user", content: [{ type: "text", text: `Please use ${email}` }] }];
-  const handler = listeners.get("agent/pre-step");
-  const result = await handler({ messages: raw, conversationId: "node-test" }, async () => ({ kind: "enter", messages: raw }));
-  assert.equal(result.kind, "enter");
-  assert(!JSON.stringify(result).includes(email));
-  assert(JSON.stringify(result).includes("PII_EMAIL_"));
-  assert(JSON.stringify(raw).includes(email));
+  await worker.request("savePrivacy", { policy: { level: "lowest", failure: "send" } });
+  const directory = path.join(process.env.CLOAKROOM_HOME, "project");
+  await worker.request("savePrivacy", { project: directory, policy: { level: "medium", types: ["EMAIL"] } });
+  const email = "privacy-contact@quillmere.net";
+  const value = crypto.randomBytes(24).toString("hex");
+  const raw = [{ type: "text", text: "版本已经更新为2.8.0了 " + email + " API_KEY=" + value }];
   const rpc = interceptors.get("codex/request");
-  const request = { method: "turn/steer", params: { threadId: "node-test", input: raw[0].content } };
-  const masked = await rpc(request, async (value) => value);
-  assert(!JSON.stringify(masked).includes(email));
-  assert.equal(masked.params.input[0].type, "text");
-  assert.equal(JSON.stringify(masked.params.input[0].text_elements), "[]");
-  assert.equal(JSON.stringify(result.messages[0].content[0].text_elements), "[]");
+  const exchange = interceptors.get("codex/exchange");
+  const tracked = await exchange({ method: "thread/start", params: { cwd: directory },
+    send: async () => ({ thread: { id: "pending-session", cwd: directory } }) }, async item => item);
+  await tracked.send();
+  const pending = await rpc({ method: "turn/start", params: { threadId: "pending-session", input: raw } }, async item => item);
+  assert(!JSON.stringify(pending).includes(email));
+  for (const method of ["turn/start", "turn/steer"]) {
+    const request = { method, params: { threadId: "node-test", cwd: directory, input: raw } };
+    const masked = await rpc(request, async (item) => item);
+    assert(!JSON.stringify(masked).includes(email));
+    assert(!JSON.stringify(masked).includes(value));
+    assert(JSON.stringify(masked).includes("2.8.0"));
+    assert.equal(masked.params.input[0].type, "text");
+    assert.equal(JSON.stringify(masked.params.input[0].text_elements), "[]");
+  }
+  const lowest = await rpc({ method: "turn/start", params: { input: raw } }, async item => item);
+  assert(JSON.stringify(lowest).includes(email));
+  assert(!JSON.stringify(lowest).includes(value));
+  assert(JSON.stringify(raw).includes(value));
   fail = true;
-  const fallback = await handler({ messages: raw }, async () => ({ kind: "enter", messages: raw }));
-  assert.equal(fallback.kind, "enter");
-  assert(!JSON.stringify(fallback).includes(email));
+  const fallback = await rpc({ method: "turn/start", params: { input: raw } }, async item => item);
+  assert(JSON.stringify(fallback).includes(email));
+  assert(JSON.stringify(fallback).includes("可能未脱敏"));
   assert(!JSON.stringify(fallback).includes("private internal error"));
-  assert.equal(notifications.length, 0);
-  assert.equal(JSON.stringify(fallback.messages[0].content[0].text_elements), "[]");
-  console.log("PASS automatic input rewrite, Direct RPC, original input preservation, safe failure continuation");
+  assert(notifications.length > 0);
+  console.log("PASS project-scoped Direct rewrite, lowest scope, version preservation, credential masking and send-with-warning fallback");
 } finally {
   worker.stop();
 }

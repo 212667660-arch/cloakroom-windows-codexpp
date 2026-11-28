@@ -24,20 +24,28 @@ def test_prompt_is_rewritten_and_restorable():
 
 
 def test_worker_returns_masked_json_and_never_echoes_bad_input():
+    from cloakroom import config
     request = {"id": 1, "method": "mask", "session": "stdio", "messages": [
         {"role": "user", "content": [{"type": "text", "text": "mail=worker@synthetic.example"}]}]}
+    project = str(config.HOME / "worker-project")
+    save = {"id": 2, "method": "savePrivacy", "project": project, "policy": {"level": "lowest"}}
+    inherit = {"id": 3, "method": "savePrivacy", "project": project, "inherit": True}
     process = subprocess.run([sys.executable, "-m", "cloakroom.bridge"],
-                             input=json.dumps(request) + "\ninvalid PRIVATE_INPUT\n",
+                             input="\n".join(json.dumps(item) for item in (request, save, inherit)) + "\ninvalid PRIVATE_INPUT\n",
                              capture_output=True, text=True, timeout=20)
     assert process.returncode == 0
     assert "worker@synthetic.example" not in process.stdout
     assert "PRIVATE_INPUT" not in process.stdout + process.stderr
     replies = [json.loads(line) for line in process.stdout.splitlines()]
     assert replies[0]["result"]["count"] >= 1
-    assert replies[1]["error"] == "invalid-request"
+    assert replies[1]["result"]["level"] == "lowest"
+    assert replies[2]["result"]["level"] == "highest"
+    assert replies[3]["error"] == "invalid-request"
 
 
 def test_failure_replaces_content_and_continues(monkeypatch):
+    from cloakroom import privacy
+    privacy.save({"failure": "hide"})
     from cloakroom import bridge
     monkeypatch.setattr(bridge.client, "mask", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("RAW_SECRET")))
     result = bridge.mask_messages([{"role": "user", "content": [
@@ -59,6 +67,8 @@ def test_chinese_sensitive_labels_are_masked():
 
 
 def test_media_replaced_when_it_cannot_be_checked():
+    from cloakroom import privacy
+    privacy.save({"failure": "hide"})
     from cloakroom import bridge
     result = bridge.mask_messages([{"role": "user", "content": [
         {"type": "image", "url": "data:image/png;base64,not-an-image"},

@@ -49,6 +49,8 @@ def test_agent_is_logged_from_the_hook_entry(monkeypatch, capsys):
 
 def test_seen_with_cloakroom(no_history, monkeypatch, capsys):
     from cloakroom import exposure
+    from cloakroom import privacy
+    privacy.save({"types": [kind for kind in privacy.TYPES if kind != "PATH"]})
     _hookentry("post", {"session_id": "s1", "tool_name": "Read",
                         "tool_input": {"file_path": os.path.expanduser("~/code/app/.env")},
                         "tool_response": {"file": {"content": f"TOKEN={KEY}"}}}, "claude", monkeypatch, capsys)

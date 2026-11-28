@@ -1,7 +1,7 @@
 {
   "id": "cloakroom-windows-bridge",
   "name": "Cloakroom Windows Bridge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Automatically masks input and attachments on Windows with local detection, signed Vault placeholders and Codex hooks.",
   "engines": { "codexpp": 1 },
   "renderer": ["auto-send.js", "main.js"],

@@ -120,12 +120,14 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path == "/mask":
                     if stop is not None and time.monotonic() >= stop:
                         raise engine.OutOfTime(engine.SLOW)
-                    cfg = config.load()
-                    files = filelog.known(req.get("roots") or [], req.get("read") or "") if req.get("roots") else None
-                    with engine.time_limit(None if stop is None else stop - time.monotonic()):
-                        r = engine.mask(req["text"], vault, req.get("mode") or self.server.mode, cfg["allow"],
-                                        cfg["always"], bool(req.get("ocr")), files, strict=bool(cfg.get("strict_detection")),
-                                        protections=cfg.get("protections"))
+                    from . import privacy
+                    with privacy.scope(req.get("project") or ""):
+                        cfg = config.load()
+                        files = filelog.known(req.get("roots") or [], req.get("read") or "") if req.get("roots") else None
+                        with engine.time_limit(None if stop is None else stop - time.monotonic()):
+                            r = engine.mask(req["text"], vault, cfg["mode"], cfg["allow"],
+                                            cfg["always"], bool(req.get("ocr")), files, strict=bool(cfg.get("strict_detection")),
+                                            protections=cfg.get("protections"))
                     return self._send(200, {"text": r.text, "mode": r.mode, "masked": r.masked, "skipped": r.skipped})
                 if self.path == "/restore":
                     text, unknown = vault.restore(req["text"])

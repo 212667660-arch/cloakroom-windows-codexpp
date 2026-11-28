@@ -265,7 +265,7 @@ def git_added(repo: str, argvs: list[list[str]], vault: Vault | None, cfg: dict,
         if any(fnmatch(name, g) or fnmatch(os.path.basename(name), g) for g in globs):
             continue
         text = "\n".join(lines)
-        hits, _ = engine.detect(text, "rules", cfg["allow"], always, known=known)
+        hits, _ = engine.detect(text, "rules", cfg["allow"], always, known=known, protections=cfg.get("protections"))
         for f in hits:
             if f.kind in COMMIT_KINDS:
                 start = text.rfind("\n", 0, f.start) + 1

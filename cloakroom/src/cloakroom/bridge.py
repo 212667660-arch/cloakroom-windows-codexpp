@@ -1,7 +1,7 @@
 """Local JSON-lines worker for Codex++ automatic input rewriting. Never prints input or secrets.
 
 The worker reuses Cloakroom detection, session vaults and local media readers. Its parent owns
-the timeout. On detection failure a text part is replaced as a whole, so sending can continue.
+the timeout. Failure handling follows the user's send-with-warning or hide choice.
 """
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ import threading
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from . import client, config, crypto, engine, events, handoff, media
+from . import client, config, crypto, engine, events, handoff, media, privacy
 
 WITHHELD = "[Cloakroom 已自动隐藏本段内容，隐私检查暂不可用。其余已检查内容继续发送。]"
+WARNING = "[Cloakroom 隐私检查未完整完成，本条内容可能未脱敏，已按你的设置继续发送。]"
 MEDIA_NOTE = "[Cloakroom 已将附件转换为本地提取并脱敏的文字。]\n"
 MAX_BYTES = 32 * 1024 * 1024
 _OCR_STATUS = "not-started"
@@ -68,7 +69,13 @@ def _attachment(part: dict) -> str:
     raise ValueError("unsupported-attachment")
 
 
-def mask_messages(messages: list, session: str) -> dict:
+def mask_messages(messages: list, session: str, project: str = "") -> dict:
+    project = project or privacy.session_project(session)
+    with privacy.scope(project):
+        return _mask_messages(messages, session)
+
+
+def _mask_messages(messages: list, session: str) -> dict:
     if not isinstance(messages, list) or not isinstance(session, str) or not session or len(session) > 200:
         raise ValueError("invalid-request")
     # New conversations have no Codex session id yet. Upstream's signed handoff vault supports that case.
@@ -76,7 +83,7 @@ def mask_messages(messages: list, session: str) -> dict:
     count, kinds, degraded = 0, set(), False
     output = copy.deepcopy(messages)
     cfg = config.load()
-    protections = cfg.get("protections", {})
+    protections = {**cfg.get("protections", {}), "typed_input": True}
     if protections.get("enabled") is False:
         return {"messages": output, "count": 0, "kinds": [], "degraded": False, "disabled": True}
     for message in output:
@@ -84,6 +91,7 @@ def mask_messages(messages: list, session: str) -> dict:
             raise ValueError("invalid-message")
         parts = []
         for part in message["content"]:
+            checked = None
             try:
                 if not isinstance(part, dict):
                     raise ValueError("invalid-part")
@@ -91,23 +99,37 @@ def mask_messages(messages: list, session: str) -> dict:
                 text = part.get("text") if is_text else _attachment(part)
                 if not isinstance(text, str):
                     raise ValueError("invalid-text")
-                result = client.mask(text, session)
-                # Typed input has a stricter policy than upstream's public-example exemptions.
-                result2 = engine.mask(result["text"], handoff.vault_for(session), "rules", strict=True,
-                                      protections=protections)
-                found = result["masked"] + result2.masked
+                # Core credentials are checked locally before the optional model check.
+                preflight = engine.mask(text, handoff.vault_for(session), "rules", cfg["allow"], cfg["always"],
+                                        protections=protections)
+                checked = {"type": "text", "text": ("" if is_text else MEDIA_NOTE) + preflight.text,
+                           "text_elements": []}
+                count += len(preflight.masked)
+                kinds.update(item[1] for item in preflight.masked)
+                # Return the completed local check before the parent worker's three-second deadline.
+                client.start_clock("prompt", seconds=2.0)
+                try:
+                    result = client.mask(preflight.text, session, ocr=not is_text)
+                finally:
+                    client.stop_clock()
+                found = result["masked"]
                 count += len(found)
                 kinds.update(item[1] for item in found)
-                parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result2.text,
+                parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result["text"],
                               "text_elements": []})
             except Exception:
                 degraded = True
-                parts.append({"type": "text", "text": WITHHELD, "text_elements": []})
+                if cfg["privacy"]["failure"] == "send":
+                    parts.append(checked or part)
+                    parts.append({"type": "text", "text": WARNING, "text_elements": []})
+                else:
+                    parts.append({"type": "text", "text": WITHHELD, "text_elements": []})
         message["content"] = parts
     events.record("prompt-auto", {"session_id": session, "tool_name": "user-input"},
-                  "withheld" if degraded else "masked" if count else "checked",
+                  ("warning" if cfg["privacy"]["failure"] == "send" else "withheld") if degraded else "masked" if count else "checked",
                   [("", kind) for kind in sorted(kinds)], 0.0)
-    return {"messages": output, "count": count, "kinds": sorted(kinds), "degraded": degraded}
+    return {"messages": output, "count": count, "kinds": sorted(kinds), "degraded": degraded,
+            "privacy": cfg["privacy"]}
 
 
 def main():
@@ -123,19 +145,25 @@ def main():
             request = json.loads(line)
             method = request.get("method")
             if method == "mask":
-                result = mask_messages(request["messages"], request.get("session", "new"))
+                result = mask_messages(request["messages"], request.get("session", "new"), request.get("project") or "")
+            elif method == "privacySettings":
+                result = privacy.settings(request.get("project") or "", edit=True)
+            elif method == "savePrivacy":
+                result = privacy.save(request.get("policy", {}), request.get("project") or "", inherit=bool(request.get("inherit")))
             elif method == "status":
                 crypto.key()
                 cfg = config.load()
                 service = client.health(cfg["port"]) if cfg["mode"] == "full" else None
                 result = {"ready": cfg["mode"] == "rules" or bool(service and service.get("model")),
                           "mode": cfg["mode"], "vault": crypto.KEY_SOURCE,
-                          "python": sys.version.split()[0], "ocr": _OCR_STATUS}
+                          "python": sys.version.split()[0], "ocr": _OCR_STATUS,
+                          "privacy": cfg["privacy"], "protections": cfg["protections"]}
             else:
                 raise ValueError("invalid-request")
             response = {"id": request.get("id"), "result": result}
-        except BaseException:
-            response = {"id": request.get("id") if isinstance(request, dict) else None, "error": "invalid-request"}
+        except BaseException as error:
+            detail = str(error) if isinstance(error, ValueError) and isinstance(request, dict) and request.get("method") == "savePrivacy" else "invalid-request"
+            response = {"id": request.get("id") if isinstance(request, dict) else None, "error": detail}
         sys.stdout.write(json.dumps(response, ensure_ascii=True) + "\n")
         sys.stdout.flush()
 

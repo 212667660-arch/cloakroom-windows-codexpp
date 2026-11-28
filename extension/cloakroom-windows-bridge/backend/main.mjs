@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createWorker, installation } from "./worker.mjs";
@@ -165,7 +166,8 @@ async function statusPayload(worker, configured = "") {
     ready: Boolean(health.ready),
     vault: health.vault || "不可用",
     connectionMode: connectionMode(),
-    protections: Object.assign({enabled: true, secret: true, pii: true, file: true, command: true, mcp: true, restore: true}, cfg.protections),
+    protections: health.protections || {enabled: true, secret: true},
+    privacy: health.privacy || null,
     hooksInstalled: hooks.count === EXPECTED_EVENTS.length,
     hookCount: hooks.count,
     windowsHooks: hooks.windows === EXPECTED_EVENTS.length,
@@ -211,7 +213,7 @@ function requireExe(config) {
 }
 
 function writeFeature(name, enabled) {
-  if (!["enabled", "secret", "pii", "file", "command", "mcp", "restore"].includes(name) || typeof enabled !== "boolean") {
+  if (name !== "restore" || typeof enabled !== "boolean") {
     throw new Error("invalid-setting");
   }
   const file = path.join(cloakroomHome(), "config.json");
@@ -222,12 +224,62 @@ function writeFeature(name, enabled) {
   fs.renameSync(file + ".bridge-tmp", file);
 }
 
-export default ({ config }) => {
+function failurePolicy(project) {
+  const choices = readJson(path.join(cloakroomHome(), "privacy.bin")).failurePolicies || {};
+  let directory = project ? path.resolve(project) : "";
+  try { if (directory) directory = fs.realpathSync(directory); } catch {}
+  while (directory) {
+    const normalized = process.platform === "win32" ? directory.toLowerCase() : directory;
+    const hash = createHash("sha256").update(normalized).digest("hex");
+    if (choices[hash]) return choices[hash];
+    const parent = path.dirname(directory);
+    directory = parent === directory ? "" : parent;
+  }
+  return choices.global === "hide" ? "hide" : "send";
+}
+
+export default ({ config, sessionQuery }) => {
   const worker = createWorker();
+  const projects = new Map();
+  async function projectFor(project, session) {
+    if (project) {
+      if (session && session !== "new") {
+        if (projects.size >= 200) projects.delete(projects.keys().next().value);
+        projects.set(session, project);
+      }
+      return project;
+    }
+    if (!session || session === "new") return "";
+    if (projects.has(session)) return projects.get(session);
+    let rows;
+    try { rows = await sessionQuery?.filterSessions({ id: session, limit: 1 }); } catch {}
+    const cwd = rows?.find(row => row.id === session)?.cwd || "";
+    if (cwd) {
+      if (projects.size >= 200) projects.delete(projects.keys().next().value);
+      projects.set(session, cwd);
+    }
+    return cwd;
+  }
   process.once("exit", worker.stop);
   return {
-  async mask({ messages, session } = {}) {
-    return worker.request("mask", { messages, session });
+  async mask({ messages, session, project } = {}) {
+    project = await projectFor(project, session);
+    try {
+      return await worker.request("mask", { messages, session, project }, 3000);
+    } catch {
+      const failure = failurePolicy(project);
+      const text = failure === "hide" ? "[Cloakroom 已按你的设置隐藏未检查内容。]"
+        : "[Cloakroom 隐私检查未完整完成，本条内容可能未脱敏，已按你的设置继续发送。]";
+      return { messages: messages.map(message => ({ ...message, content: [
+        ...(failure === "send" ? message.content : []), { type: "text", text, text_elements: [] },
+      ] })), degraded: true, count: 0, kinds: [], privacy: { failure } };
+    }
+  },
+  async privacySettings({ project = "" } = {}) {
+    return worker.request("privacySettings", { project });
+  },
+  async savePrivacy({ policy, project = "", inherit = false } = {}) {
+    return worker.request("savePrivacy", { policy, project, inherit });
   },
   async health() {
     return worker.request("status");
@@ -239,7 +291,7 @@ export default ({ config }) => {
     return diagnostics(worker, config?.cloakroomPath || "");
   },
   async setProtection({ enabled } = {}) {
-    if (typeof enabled !== "boolean") throw new Error("invalid-setting");
+    if (enabled !== true) throw new Error("核心凭据防护必须保持启用，请选择保护等级");
     const exe = requireExe(config);
     const args = enabled ? ["install", "codex"] : ["-c", "from cloakroom.agents import uninstall_codex; uninstall_codex()"];
     try {
@@ -247,7 +299,6 @@ export default ({ config }) => {
         env: { ...process.env, CLOAKROOM_HOME: cloakroomHome(), CODEX_HOME: codexHome(),
           CLOAKROOM_HOOK_BIN: installed.hookBin || path.join(userHome(), ".local", "bin"), PYTHONUTF8: "1" } });
     } catch { throw new Error("Hook 配置更新失败，请运行安装程序修复。"); }
-    writeFeature("enabled", enabled);
     return statusPayload(worker, config?.cloakroomPath || "");
   },
   async setFeature({ name, enabled } = {}) {

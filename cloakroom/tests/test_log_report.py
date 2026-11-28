@@ -120,6 +120,9 @@ def test_session_start_line(monkeypatch, capsys, tmp_path):
 # --- 2b report ------------------------------------------------------------------------------------------------
 
 def _some_events(monkeypatch, capsys):
+    from cloakroom import privacy
+    # These report assertions exercise path classification with path masking deselected.
+    privacy.save({"types": [kind for kind in privacy.TYPES if kind != "PATH"]})
     run_hook("post", {"session_id": "r1", "tool_name": "Read", "tool_input": {"file_path": os.path.expanduser("~/code/app/.env")},
                       "tool_response": {"file": {"content": f"TOKEN={KEY}\nmail jo.smith@fernhill.co"}}},
              monkeypatch, capsys)

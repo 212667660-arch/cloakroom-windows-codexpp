@@ -58,7 +58,7 @@ export function createWorker() {
       if (!entry) return;
       pending.delete(reply.id);
       clearTimeout(entry.timer);
-      if (reply.error) entry.reject(new Error("privacy-check-failed"));
+      if (reply.error) entry.reject(new Error(reply.error));
       else entry.resolve(reply.result);
     });
     current.on("error", () => { if (child === current) stop(); });

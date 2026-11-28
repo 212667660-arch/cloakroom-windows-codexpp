@@ -23,6 +23,8 @@ def isolated_home(tmp_path, monkeypatch):
     # never the real macOS Keychain: tests that need /usr/bin/security put a fake in place of these two
     monkeypatch.setattr(crypto, "_mac_tool", lambda: False)
     monkeypatch.setattr(crypto, "_security", _no_keychain)
+    # Existing regressions exercise hide-on-failure without creating stores before keychain tests.
+    monkeypatch.setenv("CLOAKROOM_FAILURE_POLICY", "hide")
     yield
 
 

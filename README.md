@@ -12,7 +12,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```
 
-默认规则检测。启用本地 PII 模型使用以下命令，首次需要下载和导出模型。
+保护等级默认“最高严格”。基础安装使用规则检测，启用本地 PII 模型使用以下命令，首次需要下载和导出模型。
 
 ```powershell
 .\scripts\install.ps1 -WithModel
@@ -22,13 +22,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 程序位于 `%LOCALAPPDATA%\CloakroomWindows`，扩展位于 `%APPDATA%\Codex++\user_scripts\cloakroom-windows-bridge`，Vault 位于 `%USERPROFILE%\.cloakroom`。
 
-安装后完全退出并重新打开 Codex++。在 Codex 的 `/hooks` 中信任四个 Cloakroom 条目，Hook 内容变化后需要重新确认。Cloakroom 面板显示模型、OCR、Vault、Hooks 状态和各项保护开关。
+安装后完全退出并重新打开 Codex++。在 Codex 的 `/hooks` 中信任四个 Cloakroom 条目，Hook 内容变化后需要重新确认。Cloakroom 面板显示当前保护等级、生效类型、自定义规则数量、模型、OCR、Vault 和 Hooks 状态。
 
 ## 使用行为
 
-- 输入文本自动替换 Secret、邮箱、手机号及检测到的个人信息，普通内容继续发送。
+- 最高严格保护个人信息、凭据、财务信息、服务器 IP、域名和路径。中等保护检测凭据和用户勾选的信息类型。最低严格默认只检测凭据，保留版本号、源码、SSH 配置、变量引用和正常运维信息。
+- 所有等级持续检测核心凭据。可随时切换等级，添加关键词或正则规则。设置中填写项目绝对目录即可单独配置，子目录继承最近一级项目规则。留空编辑全局设置。保存后下次检查立即生效。
+- 自定义规则在本机 `privacy.bin` 加密保存。正则支持普通字符、字符组、分支和有限重复，拒绝空匹配、断言、引用及嵌套重复。每类最多 128 条，每条最多 1024 字符。
 - 图片和 PDF 在本机提取文字并脱敏，发送转换后的文字。视觉布局和无文字信息会丢失。
-- 检查异常或超过 3.5 秒时，扩展用提示文字替换本条未检查内容并继续发送。大型附件和刚启动的 OCR 可能触发此行为。
+- 检查异常时默认按用户选择继续发送并明确提醒可能未脱敏。已完成的核心检查结果会保留。用户也可选择隐藏受影响内容。大型附件和刚启动的 OCR 可能超过检查时限。
 - 原生 Hooks 负责工具结果、合法占位符恢复和独立复核，遗漏或安全恢复失败时仍可能拒绝操作。
 - 规则模式无法识别任意未标注的人名和地址，本地模型也可能漏检。覆盖范围见 [安全说明](SECURITY.md)。
 
@@ -48,6 +50,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 .\.venv\Scripts\python.exe -m pytest cloakroom\tests -q
 node tests\test_auto_send.mjs
 node tests\test_worker.mjs
+node tests\check_desktop_levels.mjs
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_direct_e2e.ps1 -Offline
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_install_lifecycle.ps1 -Offline
 ```

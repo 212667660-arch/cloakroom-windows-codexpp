@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import config, engine, filelog, handoff
+from . import config, engine, filelog, handoff, privacy
 
 
 class Unavailable(RuntimeError):
@@ -26,9 +26,10 @@ SLOW = "the check took longer than the agent waits for Cloakroom"
 _UNTIL = [0.0]  # time.monotonic() when the running hook must have answered; 0: no clock
 
 
-def start_clock(event: str):
+def start_clock(event: str, seconds: float | None = None):
     """A hook call starts: it has its agent's time limit, less a margin to print the answer."""
-    _UNTIL[0] = time.monotonic() + HOOK_SECONDS.get(event, 60) * 0.85 - 2
+    budget = HOOK_SECONDS.get(event, 60) * 0.85 - 2 if seconds is None else seconds
+    _UNTIL[0] = time.monotonic() + budget
 
 
 def stop_clock():
@@ -180,7 +181,8 @@ def mask(text: str, session: str, ocr: bool = False, roots: list[str] | None = N
         r = engine.mask(text, handoff.vault_for(session), "rules", cfg["allow"], cfg["always"], ocr, files,
                         strict=bool(cfg.get("strict_detection")), protections=cfg.get("protections"))
         return {"text": r.text, "mode": "rules", "masked": r.masked, "skipped": r.skipped}
-    return _post("/mask", {"text": text, "session": session, **({"ocr": True} if ocr else {}),
+    return _post("/mask", {"text": text, "session": session, "project": privacy.current_project(),
+                           **({"ocr": True} if ocr else {}),
                            **({"roots": roots, "read": read} if roots else {})})
 
 

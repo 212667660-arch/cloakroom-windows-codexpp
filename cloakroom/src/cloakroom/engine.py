@@ -611,10 +611,18 @@ _CONTEXT_CHECKS = (_plain_date, _own_name, _cut_short, _spec_number, _xaml_name,
                    _test_card, _part_of_a_word)
 
 
+def code_expression(text: str, start: int, value: str) -> bool:
+    return bool(start and text[start - 1] not in "\"'" and re.match(r"!?[A-Za-z_][\w.]*(?:\(|\[)", value))
+
+
 def _why_safe(f: rules.Finding, w: _Where, allow) -> str | None:
     """The reason a finding is not masked: on your allowlist, safe by its value (safe.reason), or safe where it
     stands (the checks above, in their order). Nothing when it is to be masked."""
     value = f.value(w.text)
+    if f.source in ("keyed-secret", "keyed-password") and code_expression(w.text, f.start, value):
+        return "code expression supplying a value"
+    if f.source.startswith("model:") and f.kind == "SECRET" and value in KNOWN_KINDS:
+        return "public type label"
     why = "on your allowlist" if _allowed(value, allow) else safe.reason(value, f.kind, f.keyed)
     for check in () if why else _CONTEXT_CHECKS:
         why = check(f, w)
@@ -632,6 +640,14 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
     if mode not in ("full", "rules"):
         raise ValueError("mode must be 'full' or 'rules'")
     found = rules.scan(text)
+    level = (protections or {}).get("privacy_level")
+    if level:
+        from . import privacy
+        found += privacy.extra_findings(text, protections["privacy_types"])
+        if level != "highest":
+            if not set(protections["privacy_types"]) & {"PERSON", "ADDRESS", "DATE", "URL"}:
+                mode = "rules"
+            found = [f for f in found if f.source != "ssh-fingerprint"]
     if mode == "full":
         # Keep offsets while preventing the model from merging placeholders and labels into a new secret.
         model_text = rules.OWN_PLACEHOLDER.sub(lambda match: " " * len(match.group()), text)
@@ -643,6 +659,9 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
     rule_verdict: dict = {}  # (start, end) -> (rule kind, skip reason or None); rules come before the model in found
     for f in _logged(text, files or {}) + found + _always(text, always) + _known(text, known or {}):
         if _covered(own, own_starts, f.start, f.end):
+            continue
+        if f.source.startswith("known") and code_expression(text, f.start, f.value(text)):
+            skipped.append((f.kind, f.source, "unquoted code expression"))
             continue
         if f.source in ("your-rule", "file-log") or f.source.startswith("known"):  # no safe-value judgement
             keep.append(f)
@@ -656,6 +675,11 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
                 continue
             f = rules.Finding(f.start, f.end, kind, f.source, f.keyed)
         why = None if strict else _why_safe(f, where, allow)
+        if level and f.kind in privacy.CORE and why in ("on your allowlist", "test-mode key"):
+            why = None
+        if level and (f.source == "privacy-type" or protections.get("typed_input")
+                      and f.kind == "EMAIL" and f.kind in protections["privacy_types"]):
+            why = None
         if not f.source.startswith("model:"):
             rule_verdict.setdefault((f.start, f.end), (f.kind, why))
         (skipped.append((f.kind, f.source, why)) if why else keep.append(f))
@@ -663,7 +687,10 @@ def detect(text: str, mode: str = "full", allow=(), always=(), ocr: bool = False
         keep += [rules.Finding(m.start(), m.end(), "ACCOUNT", "ocr-digits") for m in OCR_DIGITS.finditer(text)
                  if not _covered(own, own_starts, m.start(), m.end())]
     keep = _unmerge_runs(text, keep)
-    if protections:
+    if level:
+        keep = [f for f in keep if f.kind in privacy.CORE or f.kind in protections["privacy_types"]
+                or f.source == "your-rule"]
+    elif protections:
         keep = [f for f in keep if protections.get("secret" if f.kind in ("SECRET", "PASSWORD") else "pii", True)]
     return _merge(keep + _repeats(text, keep)), skipped
 

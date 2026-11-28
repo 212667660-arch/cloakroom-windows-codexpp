@@ -47,7 +47,8 @@ def load() -> dict:
     state = install_state()
     if cfg["mode"] == "full" and state in ("rules", "model", "model-failed"):
         cfg["mode"], cfg["installing"] = "rules", state
-    return cfg
+    from . import privacy
+    return privacy.apply(cfg)
 
 
 def set_allowed_hosts(hosts: list[str]):

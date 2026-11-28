@@ -157,6 +157,8 @@ def test_hold_paths(tool, tool_input, monkeypatch, capsys):
     ("Bash", {"command": "rsync -a src/ host:/srv/transfers/"}),
 ])
 def test_reads_and_look_alikes_pass(tool, tool_input, monkeypatch, capsys):
+    from cloakroom import privacy
+    privacy.save({"types": [kind for kind in privacy.TYPES if kind not in {"DOMAIN", "IP", "PATH"}]})
     assert not held(call(tool, tool_input, monkeypatch, capsys))[0]
 
 

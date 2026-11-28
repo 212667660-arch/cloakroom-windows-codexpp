@@ -4,6 +4,7 @@ Imports only the standard library up front. If anything fails later, even import
 answers block / withhold / deny: Claude Code lets a tool run when a hook exits with an error.
 """
 import json
+import os
 import sys
 
 
@@ -72,6 +73,13 @@ def prompt_warning(why):
 
 
 def closed(event, why, data):
+    try:
+        from . import privacy
+        project = os.path.abspath(data["cwd"]) if data.get("cwd") else ""
+        if event not in ("scrub", "start") and privacy.settings(project)["failure"] == "send":
+            return {"systemMessage": "Cloakroom 隐私检查未完整完成，可能未脱敏，已按你的设置继续。"}
+    except Exception:
+        pass
     msg = f"Cloakroom couldn't check this ({why}), so it was stopped to keep data private."
     if event == "scrub":  # Stop and SessionEnd have nothing to deny or withhold
         return {}

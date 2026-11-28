@@ -26,6 +26,9 @@ sessions/
 events-*.jsonl
 filelog.bin
 rules.bin
+privacy.bin
+privacy.lock
+privacy-projects/
 labels.bin
 token
 vault.key

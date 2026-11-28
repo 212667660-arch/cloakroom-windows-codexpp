@@ -158,7 +158,7 @@ def reason(value: str, kind: str, keyed: bool) -> str | None:
         return "example value"
     if _aws_doc_example(v):
         return "AWS documentation example id"
-    if ENV_REFERENCE.search(v) or TEMPLATE_START.match(v):
+    if ENV_REFERENCE.search(v) or TEMPLATE_START.match(v) or re.fullmatch(r"\{[A-Za-z_][\w.]*\}", v):
         return "reference to a variable, not a value"
     if TEST_KEY.match(v):
         return "test-mode key"
