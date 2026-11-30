@@ -265,7 +265,10 @@ export default ({ config, sessionQuery }) => {
   async mask({ messages, session, project } = {}) {
     project = await projectFor(project, session);
     try {
-      return await worker.request("mask", { messages, session, project }, 3000);
+      const hasAttachment = Array.isArray(messages) && messages.some((message) => Array.isArray(message?.content)
+        && message.content.some((part) => part?.type !== "text" && part?.type !== "input_text"));
+      // One image OCR may use its configured 30-second budget. The UI leaves a few more seconds for the fallback reply.
+      return await worker.request("mask", { messages, session, project }, hasAttachment ? 35_000 : 3_000);
     } catch {
       const failure = failurePolicy(project);
       const text = failure === "hide" ? "[Cloakroom 已按你的设置隐藏未检查内容。]"

@@ -13,11 +13,14 @@
     }));
 
     async function mask(messages, session, project) {
+      const hasAttachment = messages.some((message) => Array.isArray(message?.content)
+        && message.content.some((part) => part?.type !== "text" && part?.type !== "input_text"));
+      const timeout = hasAttachment ? 38_000 : 3_500;
       let timer;
       try {
         const result = await Promise.race([
           ctx.backend.call("mask", { messages, session: session || "new", project }),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("privacy-timeout")), 3500); }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("privacy-timeout")), timeout); }),
         ]);
         if (!result || !Array.isArray(result.messages)) throw new Error("privacy-invalid-response");
         if (result.privacy) {
