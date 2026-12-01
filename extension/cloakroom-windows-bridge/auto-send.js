@@ -3,11 +3,12 @@
 
   window.codexPlus.extension((ctx) => {
     let failure = "send";
+    const projectFailures = new Map();
     const projects = new Map();
     const warning = "[Cloakroom 隐私检查未完整完成，本条内容可能未脱敏，已按你的设置继续发送。]";
-    const fallback = (messages) => messages.map((message) => ({
+    const fallback = (messages, project) => messages.map((message) => ({
       ...message,
-      content: failure === "hide"
+      content: (projectFailures.get(project) || failure) === "hide"
         ? [{ type: "text", text: "[Cloakroom 已按你的设置隐藏未检查内容。]", text_elements: [] }]
         : [...message.content, { type: "text", text: warning, text_elements: [] }],
     }));
@@ -24,14 +25,21 @@
         ]);
         if (!result || !Array.isArray(result.messages)) throw new Error("privacy-invalid-response");
         if (result.privacy) {
-          failure = result.privacy.failure;
+          if (project) {
+            if (!projectFailures.has(project) && projectFailures.size >= 200) {
+              projectFailures.delete(projectFailures.keys().next().value);
+            }
+            projectFailures.set(project, result.privacy.failure);
+          } else {
+            failure = result.privacy.failure;
+          }
           window.dispatchEvent?.(new CustomEvent("cloakroom-privacy-state", { detail: result.privacy }));
         }
         if (result.degraded) ctx.toast(warning, { type: "warning" });
         return result.messages;
       } catch {
         ctx.toast(warning, { type: "warning" });
-        return fallback(messages);
+        return fallback(messages, project);
       } finally {
         clearTimeout(timer);
       }

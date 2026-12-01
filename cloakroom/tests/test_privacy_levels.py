@@ -62,7 +62,8 @@ def test_rejects_invalid_or_costly_custom_patterns(pattern):
 
 
 def test_failure_continues_after_core_preflight(monkeypatch):
-    privacy.save({"level": "lowest", "failure": "send"})
+    privacy.save({"level": "highest", "failure": "send"})
+    monkeypatch.delenv("CLOAKROOM_MODE", raising=False)
     value = secrets.token_hex(20)
     text = f"版本已经更新为2.8.0了 API_KEY={value}"
     monkeypatch.setattr(client, "mask", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("private detail")))
@@ -70,13 +71,14 @@ def test_failure_continues_after_core_preflight(monkeypatch):
     wire = json.dumps(result, ensure_ascii=False)
     assert result["degraded"] and "2.8.0" in wire and "可能未脱敏" in wire
     assert value not in wire and "private detail" not in wire
-    privacy.save({"level": "lowest", "failure": "hide"})
+    privacy.save({"level": "highest", "failure": "hide"})
     result = bridge.mask_messages([{"role": "user", "content": [{"type": "text", "text": text}]}], "fail-hide")
     assert "2.8.0" not in json.dumps(result)
 
 
 def test_model_deadline_keeps_completed_local_check(monkeypatch):
     privacy.save({"level": "highest", "failure": "send"})
+    monkeypatch.delenv("CLOAKROOM_MODE", raising=False)
     value = secrets.token_hex(20)
 
     def slow_model(*args, **kwargs):

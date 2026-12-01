@@ -5,6 +5,9 @@
     let status = null;
     let pageHost = null;
     let slotHost = null;
+    let badgeHost = null;
+    let badge = null;
+    let badgeLabel = null;
     let busy = false;
     let editing = false;
 
@@ -25,12 +28,21 @@
 
     const renderBadge = () => {
       if (!slotHost || !slotHost.isConnected) return;
-      slotHost.replaceChildren();
-      const badge = node("span", "", "ckwb-badge");
-      badge.dataset.state = status?.hooksInstalled ? "ok" : status?.executable ? "idle" : "error";
-      badge.append(node("span", "Cloakroom"), node("strong", status?.privacy?.label || statusLabel()));
-      badge.title = "Cloakroom Windows Bridge";
-      slotHost.append(badge);
+      const state = status?.hooksInstalled ? "ok" : status?.executable ? "idle" : "error";
+      const label = status?.privacy?.label || statusLabel();
+      if (badgeHost !== slotHost || !badge || badge.parentElement !== slotHost) {
+        badge = node("span", "", "ckwb-badge");
+        badge.dataset.state = state;
+        badgeLabel = node("strong", label);
+        badge.append(node("span", "Cloakroom"), badgeLabel);
+        badge.title = "Cloakroom Windows Bridge";
+        slotHost.replaceChildren();
+        slotHost.append(badge);
+        badgeHost = slotHost;
+        return;
+      }
+      if (badge.dataset.state !== state) badge.dataset.state = state;
+      if (badgeLabel.textContent !== label) badgeLabel.textContent = label;
     };
 
     const row = (label, value) => {
@@ -270,7 +282,12 @@
         renderBadge();
         refresh();
         return () => {
-          if (slotHost === container) slotHost = null;
+          if (slotHost === container) {
+            slotHost = null;
+            badgeHost = null;
+            badge = null;
+            badgeLabel = null;
+          }
         };
       },
     });

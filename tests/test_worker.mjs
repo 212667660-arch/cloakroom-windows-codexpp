@@ -16,6 +16,8 @@ for line in sys.stdin:
     request = json.loads(line)
     if request["method"] == "hang":
         time.sleep(30)
+    elif request["method"] == "slow":
+        time.sleep(0.25)
     if request["method"] == "invalid":
         print("invalid-json", flush=True)
     elif request["method"] == "null":
@@ -34,7 +36,7 @@ for line in sys.stdin:
 `);
 process.env.PYTHONPATH = directory;
 process.env.CLOAKROOM_HOME = path.join(directory, "home");
-process.env.CLOAKROOM_PYTHON = path.resolve(".venv/Scripts/python.exe");
+process.env.CLOAKROOM_PYTHON ||= path.resolve(".venv/Scripts/python.exe");
 const worker = createWorker();
 const pids = new Set();
 const running = (pid) => {
@@ -43,6 +45,11 @@ const running = (pid) => {
 try {
   const first = await worker.request("status");
   pids.add(first.pid);
+  const slowRequest = worker.request("slow", {}, 1000);
+  const queuedRequest = worker.request("status", {}, 80);
+  const [slow, queued] = await Promise.all([slowRequest, queuedRequest]);
+  pids.add(slow.pid);
+  assert.equal(queued.pid, slow.pid, "a queued timeout killed the active Python worker");
   await assert.rejects(worker.request("hang", {}, 80), /privacy-worker-unavailable/);
   for (let i = 0; i < 40 && running(first.pid); i++) await delay(50);
   assert(!running(first.pid), "timeout left the Python interpreter running");

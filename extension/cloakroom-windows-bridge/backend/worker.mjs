@@ -14,8 +14,10 @@ export function installation() {
 
 export function createWorker() {
   let child;
+  let active;
   let nextId = 0;
   const pending = new Map();
+  const queue = [];
   const installed = installation();
   const home = process.env.CLOAKROOM_HOME || installed.cloakroomHome || path.join(os.homedir(), ".cloakroom");
   const python = process.env.CLOAKROOM_PYTHON || installed.python || path.join(
@@ -26,12 +28,14 @@ export function createWorker() {
   function stop() {
     const previous = child;
     child = undefined;
+    active = undefined;
     previous?.kill();
-    for (const entry of pending.values()) {
+    for (const entry of [...pending.values(), ...queue]) {
       clearTimeout(entry.timer);
       entry.reject(new Error("privacy-worker-unavailable"));
     }
     pending.clear();
+    queue.length = 0;
   }
 
   function start() {
@@ -55,15 +59,34 @@ export function createWorker() {
         return;
       }
       const entry = pending.get(reply.id);
-      if (!entry) return;
+      if (!entry || entry !== active) return;
       pending.delete(reply.id);
       clearTimeout(entry.timer);
+      active = undefined;
       if (reply.error) entry.reject(new Error(reply.error));
       else entry.resolve(reply.result);
+      dispatch();
     });
     current.on("error", () => { if (child === current) stop(); });
     current.on("exit", () => { if (child === current) stop(); });
     current.stdin.on("error", () => { if (child === current) stop(); });
+  }
+
+  function dispatch() {
+    if (active || !queue.length) return;
+    // ponytail: Python is single-threaded; coalesce status calls if FIFO wait becomes visible.
+    const entry = queue.shift();
+    active = entry;
+    pending.set(entry.id, entry);
+    try {
+      start();
+      entry.timer = setTimeout(() => {
+        if (active === entry) stop();
+      }, entry.timeout);
+      child.stdin.write(entry.payload);
+    } catch {
+      stop();
+    }
   }
 
   return {
@@ -74,10 +97,8 @@ export function createWorker() {
       return new Promise((resolve, reject) => {
         const id = ++nextId;
         const payload = JSON.stringify({ ...params, id, method }) + "\n";
-        start();
-        const timer = setTimeout(stop, timeout);
-        pending.set(id, { resolve, reject, timer });
-        child.stdin.write(payload);
+        queue.push({ id, payload, timeout, resolve, reject, timer: undefined });
+        dispatch();
       });
     },
   };

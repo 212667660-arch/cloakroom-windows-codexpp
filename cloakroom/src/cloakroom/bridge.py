@@ -10,6 +10,7 @@ import copy
 import json
 import sys
 import threading
+import time
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -20,6 +21,24 @@ WARNING = "[Cloakroom 隐私检查未完整完成，本条内容可能未脱敏�
 MEDIA_NOTE = "[Cloakroom 已将附件转换为本地提取并脱敏的文字。]\n"
 MAX_BYTES = 32 * 1024 * 1024
 _OCR_STATUS = "not-started"
+
+
+def _failure_reason(error: Exception) -> str:
+    if isinstance(error, engine.OutOfTime):
+        return "model-timeout"
+    if isinstance(error, TimeoutError):
+        return "timeout"
+    if isinstance(error, client.Unavailable):
+        return "service-unavailable"
+    if isinstance(error, engine.ModelUnavailable):
+        return "model-unavailable"
+    if isinstance(error, crypto.KeyUnavailable):
+        return "key-unavailable"
+    if isinstance(error, (ValueError, TypeError, UnicodeError)):
+        return "invalid-data"
+    if isinstance(error, OSError):
+        return "local-io"
+    return "internal-error"
 
 
 def _warm_ocr():
@@ -81,6 +100,8 @@ def _mask_messages(messages: list, session: str) -> dict:
     # New conversations have no Codex session id yet. Upstream's signed handoff vault supports that case.
     session = session if session != "new" else handoff.PROXY_SESSION
     count, kinds, degraded = 0, set(), False
+    started = time.perf_counter()
+    failures = {}
     output = copy.deepcopy(messages)
     cfg = config.load()
     protections = {**cfg.get("protections", {}), "typed_input": True}
@@ -92,6 +113,8 @@ def _mask_messages(messages: list, session: str) -> dict:
         parts = []
         for part in message["content"]:
             checked = None
+            stage = "input"
+            part_started = time.perf_counter()
             try:
                 if not isinstance(part, dict):
                     raise ValueError("invalid-part")
@@ -100,34 +123,48 @@ def _mask_messages(messages: list, session: str) -> dict:
                 if not isinstance(text, str):
                     raise ValueError("invalid-text")
                 # Core credentials are checked locally before the optional model check.
+                stage = "local-preflight"
                 preflight = engine.mask(text, handoff.vault_for(session), "rules", cfg["allow"], cfg["always"],
+                                        ocr=not is_text if cfg["mode"] == "rules" else False,
+                                        strict=bool(cfg.get("strict_detection")) if cfg["mode"] == "rules" else False,
                                         protections=protections)
                 checked = {"type": "text", "text": ("" if is_text else MEDIA_NOTE) + preflight.text,
                            "text_elements": []}
                 count += len(preflight.masked)
                 kinds.update(item[1] for item in preflight.masked)
-                # Return the completed local check before the parent worker's three-second deadline.
-                client.start_clock("prompt", seconds=2.0)
-                try:
-                    result = client.mask(preflight.text, session, ocr=not is_text)
-                finally:
-                    client.stop_clock()
-                found = result["masked"]
-                count += len(found)
-                kinds.update(item[1] for item in found)
-                parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result["text"],
+                result_text = preflight.text
+                if cfg["mode"] != "rules":
+                    # Return the completed local check before the parent worker's three-second deadline.
+                    stage = "recognition"
+                    client.start_clock("prompt", seconds=2.0)
+                    try:
+                        result = client.mask(preflight.text, session, ocr=not is_text)
+                    finally:
+                        client.stop_clock()
+                    found = result["masked"]
+                    count += len(found)
+                    kinds.update(item[1] for item in found)
+                    result_text = result["text"]
+                parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result_text,
                               "text_elements": []})
-            except Exception:
+            except Exception as error:
                 degraded = True
+                key = (stage, _failure_reason(error))
+                stats = failures.setdefault(key, [0, 0.0])
+                stats[0] += 1
+                stats[1] += (time.perf_counter() - part_started) * 1000
                 if cfg["privacy"]["failure"] == "send":
                     parts.append(checked or part)
                     parts.append({"type": "text", "text": WARNING, "text_elements": []})
                 else:
                     parts.append({"type": "text", "text": WITHHELD, "text_elements": []})
         message["content"] = parts
+    details = [{"stage": stage, "reason": reason, "count": count, "ms": round(ms, 1)}
+               for (stage, reason), (count, ms) in sorted(failures.items())]
     events.record("prompt-auto", {"session_id": session, "tool_name": "user-input"},
                   ("warning" if cfg["privacy"]["failure"] == "send" else "withheld") if degraded else "masked" if count else "checked",
-                  [("", kind) for kind in sorted(kinds)], 0.0)
+                  [("", kind) for kind in sorted(kinds)], (time.perf_counter() - started) * 1000,
+                  extra={"failures": details} if details else None)
     return {"messages": output, "count": count, "kinds": sorted(kinds), "degraded": degraded,
             "privacy": cfg["privacy"]}
 

@@ -23,6 +23,55 @@ def test_prompt_is_rewritten_and_restorable():
     assert value in restored and secret in restored and not unknown
 
 
+def test_rules_mode_runs_one_scan(monkeypatch):
+    from cloakroom import bridge, privacy
+    privacy.save({"level": "lowest"})
+    scans = []
+    scan = bridge.engine.mask
+    monkeypatch.setattr(bridge.engine, "mask", lambda *a, **k: (scans.append(None), scan(*a, **k))[1])
+    text = "ordinary synthetic text with no identifiers"
+    result = bridge.mask_messages([{"role": "user", "content": [
+        {"type": "text", "text": text}]}], "single-scan")
+    assert len(scans) == 1
+    assert not result["degraded"] and text in json.dumps(result)
+
+
+def test_rules_mode_keeps_ocr_digit_detection_in_single_scan(monkeypatch):
+    from cloakroom import bridge, privacy
+    privacy.save({"level": "lowest", "types": ["ACCOUNT"]})
+    monkeypatch.setattr(bridge, "_attachment", lambda part: "0123456789")
+    scans = []
+    scan = bridge.engine.mask
+    def record_scan(*args, **kwargs):
+        scans.append(kwargs.get("ocr", False))
+        return scan(*args, **kwargs)
+    monkeypatch.setattr(bridge.engine, "mask", record_scan)
+    result = bridge.mask_messages([{"role": "user", "content": [
+        {"type": "image", "url": "synthetic-image"}]}], "ocr-single-scan")
+    text = json.dumps(result)
+    assert scans == [True]
+    assert "0123456789" not in text and not result["degraded"]
+
+
+def test_failure_event_has_safe_stage_reason_and_timing(monkeypatch):
+    from cloakroom import bridge, privacy
+    privacy.save({"level": "highest", "failure": "send"})
+    monkeypatch.delenv("CLOAKROOM_MODE", raising=False)
+    monkeypatch.setattr(bridge.client, "mask",
+                        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("failure-detail-marker")))
+    record = {}
+    monkeypatch.setattr(bridge.events, "record", lambda *a, **k: record.update(args=a, kwargs=k))
+    result = bridge.mask_messages([{"role": "user", "content": [
+        {"type": "text", "text": "private input marker"}]}], "safe-diagnostics")
+    event = record["kwargs"]["extra"]["failures"][0]
+    assert result["degraded"]
+    assert record["args"][4] > 0 and event["ms"] > 0
+    assert {key: event[key] for key in ("stage", "reason", "count")} == {
+        "stage": "recognition", "reason": "internal-error", "count": 1}
+    logged = json.dumps(record)
+    assert "private input marker" not in logged and "failure-detail-marker" not in logged
+
+
 def test_worker_returns_masked_json_and_never_echoes_bad_input():
     from cloakroom import config
     request = {"id": 1, "method": "mask", "session": "stdio", "messages": [
@@ -45,7 +94,8 @@ def test_worker_returns_masked_json_and_never_echoes_bad_input():
 
 def test_failure_replaces_content_and_continues(monkeypatch):
     from cloakroom import privacy
-    privacy.save({"failure": "hide"})
+    privacy.save({"level": "highest", "failure": "hide"})
+    monkeypatch.delenv("CLOAKROOM_MODE", raising=False)
     from cloakroom import bridge
     monkeypatch.setattr(bridge.client, "mask", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("RAW_SECRET")))
     result = bridge.mask_messages([{"role": "user", "content": [

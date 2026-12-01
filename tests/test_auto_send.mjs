@@ -13,9 +13,10 @@ process.env.CLOAKROOM_VAULT_KEY = crypto.randomBytes(32).toString("base64");
 const worker = createWorker();
 const interceptors = new Map();
 let fail = false;
+let failProject = "";
 const notifications = [];
 const ctx = {
-  backend: { call: (method, params) => fail ? Promise.reject(new Error("private internal error"))
+  backend: { call: (method, params) => fail || params?.project === failProject ? Promise.reject(new Error("private internal error"))
     : worker.request(method === "health" ? "status" : method, params) },
   intercept: (name, handler) => interceptors.set(name, handler),
   toast: (...args) => notifications.push(args),
@@ -26,7 +27,11 @@ vm.runInNewContext(fs.readFileSync("extension/cloakroom-windows-bridge/auto-send
 try {
   await worker.request("savePrivacy", { policy: { level: "lowest", failure: "send" } });
   const directory = path.join(process.env.CLOAKROOM_HOME, "project");
+  const hideDirectory = path.join(process.env.CLOAKROOM_HOME, "hidden-project");
+  fs.mkdirSync(directory, { recursive: true });
+  fs.mkdirSync(hideDirectory, { recursive: true });
   await worker.request("savePrivacy", { project: directory, policy: { level: "medium", types: ["EMAIL"] } });
+  await worker.request("savePrivacy", { project: hideDirectory, policy: { level: "lowest", failure: "hide" } });
   const email = "privacy-contact@quillmere.net";
   const value = crypto.randomBytes(24).toString("hex");
   const raw = [{ type: "text", text: "版本已经更新为2.8.0了 " + email + " API_KEY=" + value }];
@@ -46,6 +51,22 @@ try {
     assert.equal(masked.params.input[0].type, "text");
     assert.equal(JSON.stringify(masked.params.input[0].text_elements), "[]");
   }
+  for (const cwd of [hideDirectory, directory]) {
+    await rpc({ method: "turn/start", params: { cwd, input: [{ type: "text", text: "safe text" }] } },
+      async item => item);
+  }
+  failProject = hideDirectory;
+  const hiddenFallback = await rpc({ method: "turn/start", params: { cwd: hideDirectory, input: raw } },
+    async item => item);
+  assert(JSON.stringify(hiddenFallback).includes("隐藏未检查内容"));
+  assert(!JSON.stringify(hiddenFallback).includes(email));
+  failProject = directory;
+  const sendFallback = await rpc({ method: "turn/start", params: { cwd: directory, input: raw } },
+    async item => item);
+  assert(JSON.stringify(sendFallback).includes("可能未脱敏"));
+  assert(JSON.stringify(sendFallback).includes(email));
+
+  failProject = "";
   const lowest = await rpc({ method: "turn/start", params: { input: raw } }, async item => item);
   assert(JSON.stringify(lowest).includes(email));
   assert(!JSON.stringify(lowest).includes(value));
@@ -56,7 +77,7 @@ try {
   assert(JSON.stringify(fallback).includes("可能未脱敏"));
   assert(!JSON.stringify(fallback).includes("private internal error"));
   assert(notifications.length > 0);
-  console.log("PASS project-scoped Direct rewrite, lowest scope, version preservation, credential masking and send-with-warning fallback");
+  console.log("PASS project-scoped Direct rewrite, isolated failure policies, version preservation and credential masking");
 } finally {
   worker.stop();
 }
