@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="cloakroom-media-") as directory:
     fixtures = {
         "text_file": {"type": "localFile", "path": str(path)},
         "pdf": {"type": "file", "data": base64.b64encode(pdf.getvalue()).decode()},
-        "image_ocr": {"type": "image", "data": base64.b64encode(png.getvalue()).decode()},
+        "original_image": {"type": "image", "data": base64.b64encode(png.getvalue()).decode()},
     }
     environment = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "cloakroom" / "src")}
     worker = subprocess.Popen([sys.executable, "-u", "-m", "cloakroom.bridge"],
@@ -73,8 +73,12 @@ with tempfile.TemporaryDirectory(prefix="cloakroom-media-") as directory:
             started = time.perf_counter()
             result = call("mask", messages=[{"role": "user", "content": [part]}], session="media-" + kind)
             elapsed = round((time.perf_counter() - started) * 1000)
-            wire = json.dumps(result)
-            assert not result["degraded"] and email not in wire and "PII_EMAIL_" in wire, kind
+            assert not result["degraded"], kind
+            if kind == "original_image":
+                assert result["messages"][0]["content"] == [part]
+            else:
+                wire = json.dumps(result)
+                assert email not in wire and "PII_EMAIL_" in wire, kind
             assert elapsed < 3500, (kind, "exceeded renderer deadline", elapsed)
             results[kind] = {"passed": True, "elapsed_ms": elapsed}
         print(json.dumps({"ocr_prewarmed": True, **results}))

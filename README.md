@@ -1,8 +1,8 @@
 # Cloakroom Windows Bridge
 
-在 Windows + Codex++ Direct 中自动脱敏用户输入、附件文字和受支持的工具结果。用户提交原始信息后，扩展在本机改写并继续发送。签名占位符的原值保存在本地加密 Vault。
+在 Windows + Codex++ Direct 中自动脱敏用户输入、附件文字和受支持的工具结果。扩展在本机用签名占位符替换受保护的值，保留日志摘要、配置改写等任务所需的上下文。原值保存在本地加密 Vault。
 
-验证版本为 Cloakroom 1.5.0、Codex++ 2.8.0、Codex CLI 0.171.0-alpha.13.2、Python 3.12.13。证据见 [测试报告](docs/TEST_REPORT.md)。
+桌面发送已在 Codex++ 2.9.1 上验证。各批次的环境和结果见 [测试报告](docs/TEST_REPORT.md)。
 
 ## 安装与升级
 
@@ -29,8 +29,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 - 最高严格保护个人信息、凭据、财务信息、服务器 IP、域名和路径。中等保护检测凭据和用户勾选的信息类型。最低严格默认只检测凭据，保留版本号、源码、SSH 配置、变量引用和正常运维信息。
 - 所有等级持续检测核心凭据。可随时切换等级，添加关键词或正则规则。设置中填写项目绝对目录即可单独配置，子目录继承最近一级项目规则。留空编辑全局设置。保存后下次检查立即生效。
 - 自定义规则在本机 `privacy.bin` 加密保存。正则支持普通字符、字符组、分支和有限重复，拒绝空匹配、断言、引用及嵌套重复。每类最多 128 条，每条最多 1024 字符。
-- 图片和 PDF 在本机提取文字并脱敏，发送转换后的文字。视觉布局和无文字信息会丢失。
-- 检查异常时默认按用户选择继续发送并明确提醒可能未脱敏。已完成的核心检查结果会保留。用户也可选择隐藏受影响内容。大型附件和刚启动的 OCR 可能超过检查时限。
+- 图片附件原样发送，无需 OCR 或脱敏。模型可以读取原图中的敏感信息。同条消息的文字独立脱敏。PDF 在本机提取文字并脱敏，发送转换后的文字。
+- 检查异常时可选择继续发送并提醒，或隐藏未完成检查的内容。规则预检结果已返回时仍可用于发送。较慢的 PDF 或冷启动 OCR 可能触发回退，原图仍会保留。
 - 原生 Hooks 负责工具结果、合法占位符恢复和独立复核，遗漏或安全恢复失败时仍可能拒绝操作。
 - 规则模式无法识别任意未标注的人名和地址，本地模型也可能漏检。覆盖范围见 [安全说明](SECURITY.md)。
 
@@ -49,6 +49,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 ```powershell
 .\.venv\Scripts\python.exe -m pytest cloakroom\tests -q
 node tests\test_auto_send.mjs
+node tests\test_attachment_timeout.mjs
 node tests\test_worker.mjs
 node tests\check_desktop_levels.mjs
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\run_direct_e2e.ps1 -Offline
@@ -63,6 +64,6 @@ Windows 自动弹出的“此应用无法在你的电脑上运行”尚未定位
 
 ## 源码与隐私
 
-继续使用用户指定的独立 GitHub 私有仓库。上游来源与许可证见 [UPSTREAM.md](UPSTREAM.md) 和 [源码审计](docs/SOURCE_AUDIT.md)。Cloakroom 的 LICENSE、NOTICE 和版权声明保留。
+本项目发布在独立 GitHub 仓库。上游来源与许可证见 [UPSTREAM.md](UPSTREAM.md) 和 [源码审计](docs/SOURCE_AUDIT.md)。Cloakroom 的 LICENSE、NOTICE 和版权声明保留。
 
-`.gitignore` 排除本机配置、Vault、凭据、日志、工作目录和安装包。`.env.example` 仅含虚构路径。提交前运行 `scripts/check-sensitive.ps1`，Actions 也执行扫描。开发此仓库时运行 `git config core.hooksPath .githooks` 可启用暂存区提交检查。本账号的仓库 API 返回 Secret Scanning 不可用。
+`.gitignore` 排除本机配置、Vault、凭据、日志、工作目录和安装包。`.env.example` 仅含虚构路径。提交前运行 `scripts/check-sensitive.ps1 -Staged`，Actions 也执行扫描。开发此仓库时运行 `git config core.hooksPath .githooks` 可启用暂存区提交检查。

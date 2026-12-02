@@ -11,7 +11,8 @@ def test_prompt_is_rewritten_and_restorable():
     value = "owner@synthetic.example"
     secret = "sk-proj-" + "syntheticcredential" * 3 # pragma: allowlist secret
     messages = [{"role": "user", "id": "one", "content": [
-        {"type": "text", "text": f"Please use {value}. API_KEY={secret}"}]}] # pragma: allowlist secret
+        {"type": "text", "text": f"Please use {value}. API_KEY={secret}",
+         "text_elements": [[{"start": 0, "end": 12}]]}]}] # pragma: allowlist secret
     result = bridge.mask_messages(messages, "bridge-session")
     wire = json.dumps(result)
     assert value not in wire and secret not in wire
@@ -36,21 +37,38 @@ def test_rules_mode_runs_one_scan(monkeypatch):
     assert not result["degraded"] and text in json.dumps(result)
 
 
-def test_rules_mode_keeps_ocr_digit_detection_in_single_scan(monkeypatch):
+def test_unchanged_text_keeps_text_elements():
+    from cloakroom import bridge, privacy
+    privacy.save({"level": "lowest"})
+    part = {"type": "text", "text": "ordinary text",
+            "text_elements": [[{"start": 0, "end": 8}]], "custom": "kept"}
+    result = bridge.mask_messages([{"role": "user", "content": [part]}], "text-elements")
+    assert result["messages"][0]["content"][0] == part
+
+
+def test_rules_mode_passes_original_image_without_ocr(monkeypatch):
     from cloakroom import bridge, privacy
     privacy.save({"level": "lowest", "types": ["ACCOUNT"]})
-    monkeypatch.setattr(bridge, "_attachment", lambda part: "0123456789")
-    scans = []
-    scan = bridge.engine.mask
-    def record_scan(*args, **kwargs):
-        scans.append(kwargs.get("ocr", False))
-        return scan(*args, **kwargs)
-    monkeypatch.setattr(bridge.engine, "mask", record_scan)
+    image = {"type": "image", "url": "synthetic-image"}
+    result = bridge.mask_messages([{"role": "user", "content": [image]}], "original-image")
+    assert result["messages"][0]["content"] == [image]
+    assert not result["degraded"]
+
+
+def test_image_is_preserved_while_neighboring_text_is_masked(monkeypatch):
+    from cloakroom import bridge, privacy
+    privacy.save({"level": "medium", "types": ["EMAIL"]})
+    image = {"type": "localImage", "path": r"C:\synthetic\original.png"}
+    monkeypatch.setattr(bridge, "_attachment",
+                        lambda _: (_ for _ in ()).throw(AssertionError("images should bypass OCR")))
     result = bridge.mask_messages([{"role": "user", "content": [
-        {"type": "image", "url": "synthetic-image"}]}], "ocr-single-scan")
-    text = json.dumps(result)
-    assert scans == [True]
-    assert "0123456789" not in text and not result["degraded"]
+        {"type": "text", "text": "Contact owner@synthetic.example"},
+        image,
+    ]}], "original-image")
+    content = result["messages"][0]["content"]
+    assert content[1] == image
+    assert "owner@synthetic.example" not in json.dumps(content)
+    assert result["count"] == 1
 
 
 def test_failure_event_has_safe_stage_reason_and_timing(monkeypatch):
@@ -124,8 +142,8 @@ def test_media_replaced_when_it_cannot_be_checked():
         {"type": "image", "url": "data:image/png;base64,not-an-image"},
         {"type": "audio", "data": "PRIVATE_BYTES"}]}], "media")
     wire = json.dumps(result)
-    assert "PRIVATE_BYTES" not in wire and "data:image" not in wire
-    assert all(part["type"] == "text" for part in result["messages"][0]["content"])
+    assert "PRIVATE_BYTES" not in wire
+    assert [part["type"] for part in result["messages"][0]["content"]] == ["image", "text"]
 
 
 def test_placeholder_shaped_source_is_not_assigned_to_new_value():

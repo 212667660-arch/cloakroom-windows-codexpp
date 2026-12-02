@@ -132,7 +132,9 @@ function readEvents(limit = 20) {
           operation: String(event.tool || event.event || ""),
           hookEvent: String(event.event || ""),
           result: action,
-          status: event.event === "skipped" ? String(event.reason || "skipped") : "ok",
+          status: event.event === "prompt-auto" && ["warning", "withheld"].includes(action)
+            ? "partial-check"
+            : event.event === "skipped" ? String(event.reason || "skipped") : "ok",
         });
       }
       if (recent.length >= limit && files.length === 1 && !ts.startsWith(today)) break;
@@ -188,7 +190,7 @@ async function diagnostics(worker, configured = "") {
     { name: "Windows", ok: process.platform === "win32", detail: `${os.type()} ${os.release()}` },
     { name: "Cloakroom", ok: Boolean(status.executable), detail: status.version || "未安装" },
     { name: "Codex", ok: Boolean(status.codexVersion), detail: status.codexVersion || "未找到" },
-    { name: "Codex++", ok: status.codexppVersion === "2.8.0", detail: status.codexppVersion },
+    { name: "Codex++", ok: ["2.8.0", "2.9.1"].includes(status.codexppVersion), detail: status.codexppVersion },
     { name: "Direct", ok: status.connectionMode === "Direct", detail: status.connectionMode },
     { name: "Python", ok: status.pythonVersion !== "未知", detail: status.pythonVersion },
     { name: "工作进程/模型", ok: status.ready, detail: `${status.mode} / ${status.service}` },
@@ -262,20 +264,34 @@ export default ({ config, sessionQuery }) => {
   }
   process.once("exit", worker.stop);
   return {
-  async mask({ messages, session, project } = {}) {
-    project = await projectFor(project, session);
+  async mask({ messages, session, project, deadline } = {}) {
+    const isImage = (part) => ["image", "image_url", "input_image", "localImage"].includes(part?.type);
+    const hasAttachment = Array.isArray(messages) && messages.some((message) => Array.isArray(message?.content)
+      && message.content.some((part) => !isImage(part) && part?.type !== "text" && part?.type !== "input_text"));
+    const budget = hasAttachment ? 4_000 : 3_000;
+    const limit = performance.now() + (Number.isFinite(deadline) ? Math.min(budget, deadline - Date.now()) : budget);
+    const needsProject = Boolean(session && session !== "new");
+    let timer;
     try {
-      const hasAttachment = Array.isArray(messages) && messages.some((message) => Array.isArray(message?.content)
-        && message.content.some((part) => part?.type !== "text" && part?.type !== "input_text"));
-      // One image OCR may use its configured 30-second budget. The UI leaves a few more seconds for the fallback reply.
-      return await worker.request("mask", { messages, session, project }, hasAttachment ? 35_000 : 3_000);
+      if (limit <= performance.now()) throw new Error("privacy-timeout");
+      project = await Promise.race([
+        projectFor(project, session),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("privacy-project-timeout")), Math.max(0, limit - performance.now()));
+        }),
+      ]);
+      const remaining = limit - performance.now();
+      if (remaining <= 0) throw new Error("privacy-timeout");
+      return await worker.request("mask", { messages, session, project }, remaining);
     } catch {
-      const failure = failurePolicy(project);
+      const failure = needsProject && !project ? "hide" : failurePolicy(project);
       const text = failure === "hide" ? "[Cloakroom 已按你的设置隐藏未检查内容。]"
         : "[Cloakroom 隐私检查未完整完成，本条内容可能未脱敏，已按你的设置继续发送。]";
       return { messages: messages.map(message => ({ ...message, content: [
-        ...(failure === "send" ? message.content : []), { type: "text", text, text_elements: [] },
+        ...(failure === "send" ? message.content : message.content.filter(isImage)), { type: "text", text, text_elements: [] },
       ] })), degraded: true, count: 0, kinds: [], privacy: { failure } };
+    } finally {
+      clearTimeout(timer);
     }
   },
   async privacySettings({ project = "" } = {}) {

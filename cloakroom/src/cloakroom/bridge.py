@@ -80,7 +80,7 @@ def _attachment(part: dict) -> str:
         if empty or not total:
             raise ValueError("incomplete-pdf")
         return text
-    if kind in ("image", "image_url", "input_image", "localImage") or data.startswith(b"\x89PNG"):
+    if data.startswith(b"\x89PNG"):
         from . import ocr
         return ocr.image_text(data, config.load().get("ocr_timeout", 30))[0]
     if kind in ("file", "input_file", "localFile"):
@@ -112,6 +112,9 @@ def _mask_messages(messages: list, session: str) -> dict:
             raise ValueError("invalid-message")
         parts = []
         for part in message["content"]:
+            if isinstance(part, dict) and part.get("type") in ("image", "image_url", "input_image", "localImage"):
+                parts.append(part)
+                continue
             checked = None
             stage = "input"
             part_started = time.perf_counter()
@@ -128,8 +131,9 @@ def _mask_messages(messages: list, session: str) -> dict:
                                         ocr=not is_text if cfg["mode"] == "rules" else False,
                                         strict=bool(cfg.get("strict_detection")) if cfg["mode"] == "rules" else False,
                                         protections=protections)
-                checked = {"type": "text", "text": ("" if is_text else MEDIA_NOTE) + preflight.text,
-                           "text_elements": []}
+                checked = ({**part, "text": preflight.text} if is_text and preflight.text == text else
+                           {"type": "text", "text": ("" if is_text else MEDIA_NOTE) + preflight.text,
+                            "text_elements": []})
                 count += len(preflight.masked)
                 kinds.update(item[1] for item in preflight.masked)
                 result_text = preflight.text
@@ -145,8 +149,11 @@ def _mask_messages(messages: list, session: str) -> dict:
                     count += len(found)
                     kinds.update(item[1] for item in found)
                     result_text = result["text"]
-                parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result_text,
-                              "text_elements": []})
+                if is_text and result_text == text:
+                    parts.append(part)
+                else:
+                    parts.append({"type": "text", "text": ("" if is_text else MEDIA_NOTE) + result_text,
+                                  "text_elements": []})
             except Exception as error:
                 degraded = True
                 key = (stage, _failure_reason(error))

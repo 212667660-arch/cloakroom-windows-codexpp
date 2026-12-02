@@ -193,7 +193,10 @@
       const rows = state?.events?.recent || [];
       $("logs").replaceChildren(...(rows.length ? rows.map((event) => {
         const tr = document.createElement("tr");
-        tr.append(text("td", event.time), text("td", event.type || "-"), text("td", event.operation || "-"), text("td", event.result || "-"));
+        const result = event.status === "partial-check"
+          ? (event.result === "withheld" ? "检查未完成，已隐藏" : "检查未完成，已提醒")
+          : event.result || "-";
+        tr.append(text("td", event.time), text("td", event.type || "-"), text("td", event.operation || "-"), text("td", result));
         return tr;
       }) : [(() => { const tr = document.createElement("tr"); const td = text("td", "暂无记录", "muted"); td.colSpan = 4; tr.append(td); return tr; })()]));
     }

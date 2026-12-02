@@ -60,6 +60,7 @@ export function createWorker() {
       }
       const entry = pending.get(reply.id);
       if (!entry || entry !== active) return;
+      if (entry.deadline <= performance.now()) { stop(); return; }
       pending.delete(reply.id);
       clearTimeout(entry.timer);
       active = undefined;
@@ -73,19 +74,25 @@ export function createWorker() {
   }
 
   function dispatch() {
-    if (active || !queue.length) return;
-    // ponytail: Python is single-threaded; coalesce status calls if FIFO wait becomes visible.
-    const entry = queue.shift();
-    active = entry;
-    pending.set(entry.id, entry);
-    try {
-      start();
-      entry.timer = setTimeout(() => {
-        if (active === entry) stop();
-      }, entry.timeout);
-      child.stdin.write(entry.payload);
-    } catch {
-      stop();
+    if (active) return;
+    while (queue.length) {
+      const entry = queue.shift();
+      if (entry.deadline <= performance.now()) {
+        clearTimeout(entry.timer);
+        entry.reject(new Error("privacy-worker-timeout"));
+        continue;
+      }
+      // ponytail: Python is single-threaded; coalesce status calls if FIFO wait becomes visible.
+      active = entry;
+      pending.set(entry.id, entry);
+      try {
+        start();
+        if (entry.deadline <= performance.now()) { stop(); return; }
+        child.stdin.write(entry.payload);
+      } catch {
+        stop();
+      }
+      return;
     }
   }
 
@@ -95,9 +102,20 @@ export function createWorker() {
     stop,
     request(method, params = {}, timeout = 3800) {
       return new Promise((resolve, reject) => {
+        const deadline = performance.now() + Math.max(0, Number.isFinite(timeout) ? timeout : 3800);
         const id = ++nextId;
         const payload = JSON.stringify({ ...params, id, method }) + "\n";
-        queue.push({ id, payload, timeout, resolve, reject, timer: undefined });
+        const entry = { id, payload, resolve, reject, deadline, timer: undefined };
+        entry.timer = setTimeout(() => {
+          if (active === entry) {
+            stop();
+            return;
+          }
+          const index = queue.indexOf(entry);
+          if (index >= 0) queue.splice(index, 1);
+          entry.reject(new Error("privacy-worker-timeout"));
+        }, Math.max(0, deadline - performance.now()));
+        queue.push(entry);
         dispatch();
       });
     },

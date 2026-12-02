@@ -47,9 +47,11 @@ try {
   pids.add(first.pid);
   const slowRequest = worker.request("slow", {}, 1000);
   const queuedRequest = worker.request("status", {}, 80);
-  const [slow, queued] = await Promise.all([slowRequest, queuedRequest]);
+  await assert.rejects(queuedRequest, /privacy-worker-timeout/);
+  const slow = await slowRequest;
   pids.add(slow.pid);
-  assert.equal(queued.pid, slow.pid, "a queued timeout killed the active Python worker");
+  assert.equal(slow.pid, first.pid, "a queued timeout killed the active Python worker");
+  assert.equal((await worker.request("status")).pid, first.pid);
   await assert.rejects(worker.request("hang", {}, 80), /privacy-worker-unavailable/);
   for (let i = 0; i < 40 && running(first.pid); i++) await delay(50);
   assert(!running(first.pid), "timeout left the Python interpreter running");
@@ -65,7 +67,7 @@ try {
   worker.stop();
   for (let i = 0; i < 40 && running(final.pid); i++) await delay(50);
   assert(!running(final.pid), "stop left the Python interpreter running");
-  console.log("PASS worker timeout, interpreter cleanup, restart, malformed replies, request identity");
+  console.log("PASS worker queue deadline, active timeout, interpreter cleanup, restart, malformed replies, request identity");
 } finally {
   worker.stop();
   for (const pid of pids) {

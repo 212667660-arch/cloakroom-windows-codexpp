@@ -29,9 +29,9 @@ try {
   assert(target, 'renderer unavailable');
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  const email = 'desktop-wire-fixture@quillmere.net';
   const secret = 'fixture' + crypto.randomUUID().replaceAll('-', ''); // pragma: allowlist secret
-  const text = 'Preserve this ordinary sentence. Contact ' + email + ' API_KEY=' + secret;
+  const text = 'Preserve this ordinary sentence. API_KEY=' + secret;
+  const imageText = 'Summarize this image. API_KEY=' + secret;
   const expression = `(async () => {
     const state = await window.__codexSessionDeleteBridge('/extensions/backend/call', {
       key: 'user:cloakroom-windows-bridge', method: 'status', params: {} });
@@ -50,7 +50,7 @@ try {
       input: [{ type: 'text', text: ${JSON.stringify(text)}, text_elements: [] }] });
     const imageThread = await window.__codexPlusSessionsCall('create', { options });
     const imageTurn = await window.__codexPlusSessionsCall('startTurn', { id: imageThread.thread.id,
-      input: [{ type: 'text', text: 'Summarize this image.', text_elements: [] },
+      input: [{ type: 'text', text: ${JSON.stringify(imageText)}, text_elements: [] },
         { type: 'localImage', path: ${JSON.stringify(imagePath)} }] });
     return { threadCreated: Boolean(result.thread.id), turnStarted: Boolean(turn?.id),
       imageTurnStarted: Boolean(imageTurn?.id), provider: result.thread.modelProvider,
@@ -73,14 +73,23 @@ try {
   }
   assert(fs.existsSync(requestLog), 'desktop never contacted the local fixture'); // pragma: allowlist secret
   const requests = fs.readFileSync(requestLog, 'utf8');
+  const requestBodies = requests.trim().split('\n').map(line => JSON.parse(line));
+  const inputImage = requestBodies.flatMap(body => body.input)
+    .filter(item => item?.role === 'user')
+    .flatMap(item => item.content)
+    .find(part => part?.type === 'input_image');
+  const inlineImage = typeof inputImage?.image_url === 'string'
+    && /^data:image\/[\w.+-]+;base64,([A-Za-z0-9+/=]+)$/.exec(inputImage.image_url);
+  const imageBytes = inlineImage && Buffer.from(inlineImage[1], 'base64');
+  const imageBytesPreserved = Boolean(imageBytes && imageBytes.equals(fs.readFileSync(imagePath)));
   const result = { ...started, requests: requests.trim().split('\n').length,
-    rawEmailAbsent: !requests.includes(email) && !requests.includes('desktop-image@quillmere.net'), rawSecretAbsent: !requests.includes(secret), // pragma: allowlist secret
-    signedEmail: /PII_EMAIL_\d+_[a-z2-7]{6}/.test(requests), signedSecret: /PII_SECRET_\d+_[a-z2-7]{6}/.test(requests), // pragma: allowlist secret
+    rawSecretAbsent: !requests.includes(secret),
+    signedSecret: requestBodies.every(body => /PII_SECRET_\d+_[a-z2-7]{6}/.test(JSON.stringify(body))),
     ordinaryTextPreserved: requests.includes('Preserve this ordinary sentence.') && requests.includes('Summarize this image.'),
-    imageConvertedToText: !requests.includes('input_image') && requests.includes('PII_EMAIL_') && requests.includes('Cloakroom 已将附件') };
+    imageBytesPreserved };
   fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify(result));
   console.log(JSON.stringify(result));
-  assert(result.requests >= 2 && result.rawEmailAbsent && result.rawSecretAbsent && result.signedEmail && result.signedSecret && result.ordinaryTextPreserved && result.imageConvertedToText,
+  assert(result.requests >= 2 && result.rawSecretAbsent && result.signedSecret && result.ordinaryTextPreserved && result.imageBytesPreserved,
     'desktop model-input privacy check failed');
 } finally {
   ws?.close();
