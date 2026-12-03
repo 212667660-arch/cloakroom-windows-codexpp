@@ -47,7 +47,6 @@ class TestNode {
 
 const listeners = new Map();
 const cleanups = [];
-let slot;
 const status = {
   executable: "cloakroom.exe",
   hooksInstalled: true,
@@ -58,7 +57,7 @@ const window = {
   codexPlus: { extension: (register) => register({
     backend: { call: async () => status },
     registerPage() {},
-    registerSlot(value) { slot = value; },
+    registerSlot() { throw new Error("The composer slot is deleted when Codex++ reconciles the input"); },
     registerMenuItem() {},
     setInterval() {},
     effect(effect) { const cleanup = effect(); if (cleanup) cleanups.push(cleanup); },
@@ -80,36 +79,29 @@ class TestCustomEvent {
 const document = {
   createElement: (tag) => new TestNode(tag),
   head: new TestNode("head"),
+  body: new TestNode("body"),
 };
 connect(document.head, true);
+connect(document.body, true);
+const composer = new TestNode("composer");
+document.body.append(composer);
 
 vm.runInNewContext(fs.readFileSync("extension/cloakroom-windows-bridge/main.js", "utf8"), {
   window, document, CustomEvent: TestCustomEvent,
 });
 
-const host = new TestNode("slot");
-connect(host, true);
-const releaseSlot = slot.render({ container: host });
 await new Promise((resolve) => setTimeout(resolve, 0));
 
-const badge = host.children[0];
+const badge = document.body.children.find((child) => child.className === "ckwb-badge");
 assert.equal(badge.children[1].textContent, "最低严格");
-assert.equal(host.replaceCount, 1, "status refresh replaced the composer badge");
 
+composer.remove();
+const replacement = new TestNode("replacement-composer");
+document.body.append(replacement);
 window.dispatchEvent(new TestCustomEvent("cloakroom-privacy-state", { detail: { label: "更严格" } }));
-assert.equal(host.children[0], badge, "privacy state event replaced the composer badge");
-assert.equal(host.replaceCount, 1, "privacy state event changed the composer layout");
+assert.deepEqual(document.body.children, [badge, replacement], "composer rebuild replaced the badge");
 assert.equal(badge.children[1].textContent, "更严格");
 
-releaseSlot();
-const replacementHost = new TestNode("replacement-slot");
-connect(replacementHost, true);
-const releaseReplacement = slot.render({ container: replacementHost });
-const replacementBadge = replacementHost.children[0];
-await new Promise((resolve) => setTimeout(resolve, 0));
-assert.equal(replacementHost.children[0], replacementBadge);
-assert.equal(replacementHost.replaceCount, 1);
-releaseReplacement();
-
 for (const cleanup of cleanups) cleanup();
-console.log("PASS composer badge remains stable across status refresh and privacy state updates");
+assert.deepEqual(document.body.children, [replacement], "extension cleanup left the badge behind");
+console.log("PASS badge survives composer replacement and is removed on extension cleanup");

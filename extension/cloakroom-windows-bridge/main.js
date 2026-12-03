@@ -4,10 +4,6 @@
   window.codexPlus.extension((ctx) => {
     let status = null;
     let pageHost = null;
-    let slotHost = null;
-    let badgeHost = null;
-    let badge = null;
-    let badgeLabel = null;
     let busy = false;
     let editing = false;
 
@@ -26,21 +22,15 @@
       return status.hooksInstalled ? "自动脱敏就绪" : "Hooks 待修复";
     };
 
+    const badge = node("span", "", "ckwb-badge");
+    const badgeLabel = node("strong", statusLabel());
+    badge.setAttribute("data-codex-plus-ext", "user:cloakroom-windows-bridge");
+    badge.title = "Cloakroom Windows Bridge";
+    badge.append(node("span", "Cloakroom"), badgeLabel);
+
     const renderBadge = () => {
-      if (!slotHost || !slotHost.isConnected) return;
       const state = status?.hooksInstalled ? "ok" : status?.executable ? "idle" : "error";
       const label = status?.privacy?.label || statusLabel();
-      if (badgeHost !== slotHost || !badge || badge.parentElement !== slotHost) {
-        badge = node("span", "", "ckwb-badge");
-        badge.dataset.state = state;
-        badgeLabel = node("strong", label);
-        badge.append(node("span", "Cloakroom"), badgeLabel);
-        badge.title = "Cloakroom Windows Bridge";
-        slotHost.replaceChildren();
-        slotHost.append(badge);
-        badgeHost = slotHost;
-        return;
-      }
       if (badge.dataset.state !== state) badge.dataset.state = state;
       if (badgeLabel.textContent !== label) badgeLabel.textContent = label;
     };
@@ -275,23 +265,6 @@
       { navLabel: "Cloakroom", icon: "S", order: 10 },
     );
 
-    ctx.registerSlot({
-      slot: "composer.below",
-      render: ({ container }) => {
-        slotHost = container;
-        renderBadge();
-        refresh();
-        return () => {
-          if (slotHost === container) {
-            slotHost = null;
-            badgeHost = null;
-            badge = null;
-            badgeLabel = null;
-          }
-        };
-      },
-    });
-
     ctx.registerMenuItem({
       label: "修复 Cloakroom Hooks",
       description: "重新注册用户级 Codex Hooks",
@@ -309,12 +282,17 @@
 
     ctx.setInterval(refresh, 30_000);
     ctx.effect(() => {
+      document.body.append(badge);
+      refresh();
       const update = (event) => {
         if (status) status.privacy = { ...status.privacy, ...event.detail };
         renderBadge();
       };
       window.addEventListener("cloakroom-privacy-state", update);
-      return () => window.removeEventListener("cloakroom-privacy-state", update);
+      return () => {
+        window.removeEventListener("cloakroom-privacy-state", update);
+        badge.remove();
+      };
     });
     ctx.effect(() => {
       const style = document.createElement("style");
@@ -323,7 +301,12 @@
       style.textContent = `
         .ckwb-page input:not([type=checkbox]), .ckwb-page textarea, .ckwb-page select {display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:8px;color:inherit;background:transparent;border:1px solid #8886;border-radius:6px}
         .ckwb-page textarea {min-height:70px}
-        .ckwb-badge{display:inline-flex;align-items:center;gap:8px;padding:3px 8px;border:1px solid var(--codex-plus-border,#5558);border-radius:6px;font-size:11px;color:var(--codex-plus-text,#ddd);background:var(--codex-plus-bg-elevated,#2224)}
+        .ckwb-badge{display:none}
+        /* Keep the badge outside the composer DOM so Codex++ can rebuild the composer without moving it. */
+        @supports (top:anchor(bottom)) and (position-visibility:anchors-visible) {
+          [data-codex-composer-root]{anchor-name:--ckwb-composer}
+          .ckwb-badge{display:inline-flex;position:fixed;position-anchor:--ckwb-composer;position-visibility:anchors-visible;top:anchor(bottom,100vh);left:anchor(left,0px);z-index:10;pointer-events:none;box-sizing:border-box;height:18px;align-items:center;gap:8px;padding:0 8px;border:1px solid var(--codex-plus-border,#5558);border-radius:6px;font-size:11px;color:var(--codex-plus-text,#ddd);background:var(--codex-plus-bg-elevated,#2224)}
+        }
         .ckwb-badge strong{font-weight:600;color:var(--codex-plus-text-secondary,#aaa)}
         .ckwb-badge[data-state="ok"] strong{color:#2f9e74}
         .ckwb-badge[data-state="error"] strong{color:#d25c4f}

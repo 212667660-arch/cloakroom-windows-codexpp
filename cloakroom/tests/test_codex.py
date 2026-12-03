@@ -65,6 +65,40 @@ def test_own_controls_name_codex(monkeypatch, capsys):
     assert out["decision"] == "block" and "Claude" not in out["reason"]
 
 
+def test_cr_allow_without_a_held_command_stays_blocked(monkeypatch, capsys):
+    out = codex("prompt", {"prompt": "cr: allow"}, monkeypatch, capsys)
+    assert out["decision"] == "block"
+    assert "no command is being held" in out["reason"]
+    assert "hookSpecificOutput" not in out
+
+
+def test_cr_allow_passes_to_codex_with_immediate_retry_context(monkeypatch, capsys):
+    from cloakroom import hook
+
+    command = "git push origin main"
+    assert hook._hold(command, "held") is not None
+
+    out = codex("prompt", {"prompt": "cr: allow"}, monkeypatch, capsys)
+
+    context = out["hookSpecificOutput"]["additionalContext"]
+    assert out["hookSpecificOutput"]["hookEventName"] == "UserPromptSubmit"
+    assert "decision" not in out
+    assert "re-run the exact held command unchanged now" in context.lower()
+    assert "without asking the user for another message" in context
+    assert hook._hold(command, "held again") is None
+    assert hook._hold(command, "held again") is not None
+
+
+def test_codex_hold_reason_says_approval_retries_the_unchanged_call():
+    from cloakroom.agents import _codex_words
+
+    assert "Codex will retry the same command unchanged once" in _codex_words(
+        "To send it anyway, type cr: allow, then ask Claude to run the same command again: "
+        "it passes once, within 10 min.")
+    assert "Codex will retry the same call unchanged once" in _codex_words(
+        "If you meant it, type cr: allow, then ask Claude to run the same call again: it runs once.")
+
+
 # --- tool output (PostToolUse): masked through a block that replaces the result ---
 
 def test_bash_output_is_masked(monkeypatch, capsys):

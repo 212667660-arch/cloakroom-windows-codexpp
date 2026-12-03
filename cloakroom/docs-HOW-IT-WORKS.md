@@ -68,8 +68,9 @@ browser. OCR reads text out of pictures.
   (`Authorization:`, `X-Api-Key:`, `token=`). If it does and it holds a known secret (plain or encoded), a key the
   rules recognise, or a literal token of 16+ characters in such a header, the command is denied. The reason names
   the placeholder or the rule, never the value. A variable (`$TOKEN`) or a placeholder passes as before.
-  To send it anyway, type `cr: allow` as your prompt (Claude never sees it), then ask Claude to run the same command
-  again: it passes once, within 10 minutes. A changed command is held again. Only a keyed hash of the held command
+  To send it anyway, type `cr: allow` as your prompt. Codex retries that exact command automatically; in Claude Code,
+  ask Claude to run it again. It passes once, within 10 minutes. A changed command is held again. Only a keyed hash
+  of the held command
   is stored (`~/.cloakroom/held.json`).
 - **Money-movement hold:** before any tool call runs, Cloakroom checks whether it would move money: a shell command
   that writes (`-X POST`/`PUT`/`PATCH`, `-d`, `--json`, `-F`, PowerShell `-Method Post` or `-Body`) to a listed
@@ -88,11 +89,12 @@ browser. OCR reads text out of pictures.
   `*.key`, `*.p12`, `credentials*`, ignored files and files outside a repo are written as before. For fixtures and
   docs that hold sample keys, list the paths in `"allow_secret_paths"` in `~/.cloakroom/config.json`. If git
   doesn't answer within a second, the write goes through.
-- **Commit and push check:** before Claude runs `git commit` or `git push`, Cloakroom reads what would be committed
+- **Commit and push check:** before an agent runs `git commit` or `git push`, Cloakroom reads what would be committed
   (with `-a`, paths or a `git add` in the same command: the working tree too) or the commits no remote has yet. A
   key or password there holds the command like the sending-data hold: one line names the file and the placeholder or
-  kind. Type `cr: allow`, then ask Claude to run the same command again, and it passes once. Sample keys and
-  `allow_secret_paths` pass. A git error, a very large change or a slow check lets the command run.
+  kind. Type `cr: allow`; Codex retries the same command automatically, while in Claude Code you ask Claude to retry.
+  It passes once. Sample keys and `allow_secret_paths` pass. A git error, a very large change or a slow check lets the
+  command run.
 - **Network one-liners:** `python -c`, `node -e`, `ruby -e`, `perl -e`, `php -r`, `deno eval` and `bash -c` count
   as network commands when their code can open a connection. Real values aren't restored into them, and a known
   secret in one holds the command, as for curl.

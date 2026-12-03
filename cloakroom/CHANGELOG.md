@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- In Codex, `cr: allow` now resumes the approved held command automatically, unchanged and once; Claude Code keeps its existing retry flow.
+
 ## 1.5.0 (2026-11-12)
 - Personal data near the end of long, dense output (a log, a CSV of numbers, a hex dump, minified JSON) could reach the agent unmasked. The model reads a limited amount of text at a time and was handed more than that, so the last part of each stretch of such text got no model check. Keys, cards, emails and phones there were still caught by the rules; names, addresses and other things only the model finds were not. Text now goes to the model in pieces it reads in full, cut at line breaks.
 - Rules mode: a name written a second time into a file Cloakroom had already logged went through unmasked in that tool call's output. It is masked now.

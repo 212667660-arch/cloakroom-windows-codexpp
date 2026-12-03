@@ -48,6 +48,9 @@ COPY_NOTE = ("In the copy below that data is replaced by placeholders, which Clo
 COPY_MAX = 10_000
 TOO_LONG = f"It is too long to give back here with placeholders (over {COPY_MAX:,} characters)."
 _ALLOW_CMD = re.compile(r"(?i)^\s*cr:\s*allow(?:\s+once)?\s*$")
+ALLOW_CONTEXT = ("Cloakroom: the user approved the last held command. Re-run the exact held command unchanged now, "
+                 "without asking the user for another message. This approval covers that one command only; do not "
+                 "change or combine it. If you cannot identify it in the conversation, do not guess.")
 _GIVE_CMD = re.compile(r"(?i)\bcr:\s*give\b")
 GIVE_TIP = "Cloakroom: never type a value here. In a terminal run: cloakroom give NAME (hidden prompt), then paste the placeholder it prints."
 _PAUSE_CMD = re.compile(r"(?i)^\s*cr:\s*(pause(?:\s+(\d{1,3})\s*m(?:in(?:utes?)?)?)?|resume)\s*$")
@@ -109,12 +112,17 @@ def paused_minutes() -> int:
     return max(0, -(-int(left) // 60)) if left > 0 else 0
 
 
-def _control(prompt: str) -> dict | None:
-    """Your own controls, typed as a prompt. They are answered here and never reach Claude (a block is the only way
-    a prompt hook can stop a prompt), so only you can pause: Claude never sees or sends these."""
+def _control(prompt: str, agent: str = "claude") -> dict | None:
+    """Your own controls, typed as a prompt. Claude and other agents get a block; Codex gets only the one-time
+    retry instruction after a held call is armed. No control lets the agent approve a call by itself."""
     if _ALLOW_CMD.match(prompt):
         _ACTION[0] = "allow armed"
-        return {"decision": "block", "reason": _arm_held()}
+        reason = _arm_held()
+        state = _read_held() if agent == "codex" else None
+        if state and state.get("armed"):
+            return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
+                                           "additionalContext": ALLOW_CONTEXT}}
+        return {"decision": "block", "reason": reason}
     if _GIVE_CMD.search(prompt):
         _ACTION[0] = "give stopped"
         return {"decision": "block", "reason": GIVE_TIP}
@@ -211,7 +219,7 @@ def on_prompt(data: dict) -> dict | None:
 
 def _on_prompt(data: dict) -> dict | None:
     prompt = data.get("prompt", "")
-    control = _control(prompt)
+    control = _control(prompt, data.get("_cloakroom_agent", "claude"))
     if control:
         return control
     if prompt.lstrip().lower().startswith("cr!"):  # you chose to send this one prompt as it is

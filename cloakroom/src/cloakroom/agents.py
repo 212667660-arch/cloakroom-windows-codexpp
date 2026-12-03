@@ -106,7 +106,13 @@ def _words(text, name):
 
 
 def _codex_words(text):
-    return _words(text, "Codex")
+    text = _words(text, "Codex")
+    return (text.replace("then ask Codex to run the same command again: it passes once, within ",
+                         "Codex will retry the same command unchanged once, within ")
+                .replace("then ask Codex to run the same call again: it passes once, within ",
+                         "Codex will retry the same call unchanged once, within ")
+                .replace("then ask Codex to run the same call again: it runs once.",
+                         "Codex will retry the same call unchanged once."))
 
 
 def _prompt_reason(reason, name):
